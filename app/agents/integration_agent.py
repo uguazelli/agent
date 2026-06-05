@@ -1,5 +1,6 @@
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from app.schemas.chat import AgentState, IntegrationAnalysis
@@ -12,8 +13,10 @@ llm = ChatGoogleGenerativeAI(
 structured_llm = llm.with_structured_output(IntegrationAnalysis)
 
 
-def run_agent(message: str) -> str:
+def run_agent(message: str, thread_id: str) -> str:
     initial_state: AgentState = {
+        # HumanMessage is appended to existing history via add_messages reducer
+        "messages": [HumanMessage(content=message)],
         "message": message,
         "systems": [],
         "missing_info": [],
@@ -21,7 +24,9 @@ def run_agent(message: str) -> str:
         "answer": None,
     }
 
-    final_state = graph.invoke(initial_state)
+    # Passing the same thread_id in future calls resumes this conversation's memory
+    config = {"configurable": {"thread_id": thread_id}}
+    final_state = graph.invoke(initial_state, config=config)
 
     return final_state["answer"]
 
@@ -65,17 +70,20 @@ def route_after_analysis(state: AgentState) -> str:
 
 
 def ask_clarification(state: AgentState) -> dict:
+    answer = (
+        "Which systems do you want to integrate? "
+        "For example: Odoo, Shopify, HubSpot, Stripe, Salesforce, or another system."
+    )
     return {
-        "answer": (
-            "Which systems do you want to integrate? "
-            "For example: Odoo, Shopify, HubSpot, Stripe, Salesforce, or another system."
-        ),
+        "answer": answer,
+        "messages": [AIMessage(content=answer)],
     }
 
 
 def analyze_integration(state: AgentState) -> dict:
     systems_text = ", ".join(state["systems"])
 
+    # state["messages"] carries the full conversation history across turns
     analysis = structured_llm.invoke(
         [
             SystemMessage(
@@ -86,9 +94,9 @@ def analyze_integration(state: AgentState) -> dict:
                     "If information is missing, put it in missing_info."
                 )
             ),
+            *state["messages"],
             HumanMessage(
                 content=(
-                    f"Client message: {state['message']}\n\n"
                     f"Detected systems: {systems_text}\n\n"
                     "Return a structured integration analysis."
                 )
@@ -106,9 +114,8 @@ def ask_missing_info(state: AgentState) -> dict:
     analysis = state["analysis"]
 
     if analysis is None:
-        return {
-            "answer": "I need more information before I can analyze this integration.",
-        }
+        answer = "I need more information before I can analyze this integration."
+        return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
     questions_text = "\n".join(
         f"- {question}" for question in analysis.recommended_questions
@@ -117,10 +124,10 @@ def ask_missing_info(state: AgentState) -> dict:
     if not questions_text:
         questions_text = "- What systems do you want to connect?\n- What data should be synchronized?"
 
+    answer = f"I can analyze this, but I need a few details first:\n\n{questions_text}"
     return {
-        "answer": (
-            f"I can analyze this, but I need a few details first:\n\n{questions_text}"
-        ),
+        "answer": answer,
+        "messages": [AIMessage(content=answer)],
     }
 
 
@@ -128,10 +135,10 @@ def generate_scope(state: AgentState) -> dict:
     analysis = state["analysis"]
 
     if analysis is None:
-        return {
-            "answer": "I could not generate a scope because the analysis is missing.",
-        }
+        answer = "I could not generate a scope because the analysis is missing."
+        return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
+    # Full message history gives the LLM context of any clarifications from prior turns
     response = llm.invoke(
         [
             SystemMessage(
@@ -141,9 +148,9 @@ def generate_scope(state: AgentState) -> dict:
                     "Be practical and do not overpromise."
                 )
             ),
+            *state["messages"],
             HumanMessage(
                 content=(
-                    f"Client message: {state['message']}\n\n"
                     f"Systems: {analysis.systems_detected}\n"
                     f"Likely goal: {analysis.likely_goal}\n"
                     f"Complexity: {analysis.complexity}\n\n"
@@ -159,14 +166,15 @@ def generate_scope(state: AgentState) -> dict:
         ]
     )
 
-    return {"answer": response.content}
+    return {"answer": response.content, "messages": [AIMessage(content=response.content)]}
 
 
 def write_response(state: AgentState) -> dict:
     analysis = state["analysis"]
 
     if analysis is None:
-        return {"answer": "I could not analyze the request. Please try again."}
+        answer = "I could not analyze the request. Please try again."
+        return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
     missing_info_text = (
         "\n".join(f"- {item}" for item in analysis.missing_info)
@@ -196,7 +204,7 @@ def write_response(state: AgentState) -> dict:
         f"Complexity: {analysis.complexity}"
     )
 
-    return {"answer": answer}
+    return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
 
 graph_builder = StateGraph(AgentState)
@@ -234,6 +242,8 @@ graph_builder.add_conditional_edges(
 graph_builder.add_edge("ask_clarification", END)
 graph_builder.add_edge("ask_missing_info", END)
 graph_builder.add_edge("generate_scope", END)
+
 graph_builder.add_edge("write_response", END)
 
-graph = graph_builder.compile()
+# MemorySaver persists state in-memory per thread_id — swap for SqliteSaver/PostgresSaver to make it durable
+graph = graph_builder.compile(checkpointer=MemorySaver())

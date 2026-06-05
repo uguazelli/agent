@@ -14,5 +14,5 @@ def health_check() -> dict[str, str]:
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
-    answer = run_agent(request.message)
-    return ChatResponse(answer=answer)
+    answer = run_agent(request.message, request.thread_id)
+    return ChatResponse(answer=answer, thread_id=request.thread_id)
