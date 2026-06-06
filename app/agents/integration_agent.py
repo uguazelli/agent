@@ -38,6 +38,8 @@ structured_llm = llm.with_structured_output(IntegrationAnalysis)
 # Each node receives the current state and returns a dict with the fields it wants to update.
 
 def extract_systems(state: AgentState) -> dict:
+    if state["systems"]:                          # already extracted in a previous turn
+        return {}
     known_systems = ["odoo", "shopify", "hubspot", "stripe", "salesforce", "woocommerce", "quickbooks", "sap"]
     found = [s for s in known_systems if s in state["message"].lower()]
     return {"systems": found}
@@ -48,6 +50,8 @@ def ask_clarification(state: AgentState) -> dict:
 
 
 def analyze_integration(state: AgentState) -> dict:
+    if state["analysis"] is not None:             # already analyzed in a previous turn
+        return {}
     analysis = structured_llm.invoke([
         SystemMessage(content="You are an integration consultant. Analyze SMB integration requests. If information is missing, put it in missing_info."),
         HumanMessage(content=f"Client message: {state['message']}\nDetected systems: {', '.join(state['systems'])}"),
