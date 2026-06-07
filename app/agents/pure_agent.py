@@ -1,7 +1,18 @@
-# ReAct = Reason + Act.
-# The LLM sees the available tools, decides which to call, reads the result,
-# then decides again — looping until it has enough to give a final answer.
-# No manual routing needed: the LLM controls the flow.
+# =============================================================================
+# PATTERN: Pure Agent (ReAct loop)
+# =============================================================================
+# The LLM controls everything. You give it tools and a goal.
+# It decides which tools to call, in what order, how many times,
+# and when it has enough information to stop.
+#
+# There is no graph_builder, no edges, no routing functions.
+# The "flow" is not something you draw — it emerges from the LLM's reasoning.
+#
+# ReAct = Reason + Act
+#   Reason: LLM looks at what it knows and decides what to do next
+#   Act:    LLM calls a tool
+#   ...loop until LLM decides it has enough to answer
+# =============================================================================
 
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -9,7 +20,9 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
 
 
-# --- Tool data ---
+# --- Tools ---
+# These are the only things you define. The LLM reads the docstring to decide
+# when and why to call each one. The docstring IS the instruction to the LLM.
 
 SYSTEM_INFO = {
     "odoo":       "ERP | API: REST + XML-RPC | Open source, self-hosted or cloud.",
@@ -30,9 +43,6 @@ COMPATIBILITY = {
 }
 
 
-# --- Tools ---
-# The docstring is what the LLM reads to decide when to call each tool.
-
 @tool
 def get_system_info(system_name: str) -> str:
     """Returns technical info about a software system (API type, notes)."""
@@ -45,7 +55,6 @@ def get_system_info(system_name: str) -> str:
 @tool
 def check_compatibility(system_a: str, system_b: str) -> str:
     """Checks how compatible two systems are for integration."""
-    # Try both orderings so the LLM doesn't have to worry about order
     a, b = system_a.lower().strip(), system_b.lower().strip()
     result = COMPATIBILITY.get(f"{a}+{b}") or COMPATIBILITY.get(f"{b}+{a}")
     if not result:
@@ -61,11 +70,12 @@ def estimate_timeline(complexity: str) -> str:
         "medium": "3–6 weeks. Custom field mapping, OAuth setup, and testing required.",
         "high":   "2–4 months. Multiple systems, custom logic, and staging environment needed.",
     }
-    result = timelines.get(complexity.lower().strip())
-    return result or "Unknown complexity. Use 'low', 'medium', or 'high'."
+    return timelines.get(complexity.lower().strip()) or "Unknown complexity. Use 'low', 'medium', or 'high'."
 
 
 # --- Agent ---
+# This is the entire "flow". One call. No graph. No routing.
+# create_react_agent builds the loop internally.
 
 SYSTEM_PROMPT = """You are an integration consultant helping SMBs plan software integrations.
 
@@ -87,7 +97,20 @@ agent = create_react_agent(
 
 # --- Entry point ---
 
-def run_tools_agent(message: str, thread_id: str) -> str:
+def run_pure_agent(message: str, thread_id: str) -> str:
     config = {"configurable": {"thread_id": thread_id}}
     result = agent.invoke({"messages": [("user", message)]}, config=config)
+
+    # Print every step so you can see the ReAct loop happening
+    print("\n=== PURE AGENT: steps taken ===")
+    for msg in result["messages"]:
+        msg_type = type(msg).__name__
+        if hasattr(msg, "tool_calls") and msg.tool_calls:
+            for tool_call in msg.tool_calls:
+                print(f"  [{msg_type}] → called tool: {tool_call['name']}({tool_call['args']})")
+        elif hasattr(msg, "name") and msg.name:
+            print(f"  [ToolMessage] ← result from {msg.name}: {msg.content[:80]}...")
+        else:
+            print(f"  [{msg_type}]: {str(msg.content)[:80]}...")
+
     return result["messages"][-1].content

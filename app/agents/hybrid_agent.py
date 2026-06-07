@@ -1,3 +1,16 @@
+# =============================================================================
+# PATTERN: Hybrid (Graph + LLM Supervisor)
+# =============================================================================
+# You define the graph structure (nodes and possible edges).
+# The LLM decides which edge to take at each decision point.
+#
+# You control: what nodes exist, what the LLM is allowed to decide between.
+# LLM controls: which option to pick, based on reasoning about the state.
+#
+# This is the most common production pattern — you set the boundaries,
+# the LLM operates within them.
+# =============================================================================
+
 from typing import Literal, Optional
 from typing_extensions import TypedDict
 
@@ -18,8 +31,6 @@ class IntegrationAnalysis(BaseModel):
     complexity: Literal["low", "medium", "high"]
 
 
-# State is the shared memory that every node can read and write.
-# MemorySaver snapshots this between API calls (keyed by thread_id).
 class AgentState(TypedDict):
     message: str
     systems: list[str]
@@ -28,29 +39,28 @@ class AgentState(TypedDict):
     answer: Optional[str]
 
 
-# --- LLM setup ---
+# --- LLM ---
 
 llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2)
 structured_llm = llm.with_structured_output(IntegrationAnalysis)
 
 
 # --- Nodes ---
-# Each node receives the current state and returns a dict with the fields it wants to update.
 
 def extract_systems(state: AgentState) -> dict:
-    if state["systems"]:                          # already extracted in a previous turn
+    if state["systems"]:
         return {}
     known_systems = ["odoo", "shopify", "hubspot", "stripe", "salesforce", "woocommerce", "quickbooks", "sap"]
     found = [s for s in known_systems if s in state["message"].lower()]
     return {"systems": found}
 
 
-def ask_clarification(state: AgentState) -> dict:
+def ask_clarification(_state: AgentState) -> dict:
     return {"answer": "Which systems do you want to integrate? For example: Odoo, Shopify, HubSpot, Stripe."}
 
 
 def analyze_integration(state: AgentState) -> dict:
-    if state["analysis"] is not None:             # already analyzed in a previous turn
+    if state["analysis"] is not None:
         return {}
     analysis = structured_llm.invoke([
         SystemMessage(content="You are an integration consultant. Analyze SMB integration requests. If information is missing, put it in missing_info."),
@@ -79,17 +89,49 @@ def generate_scope(state: AgentState) -> dict:
     return {"answer": response.content}
 
 
-# --- Routing ---
-# These functions look at the state and return a string that selects the next node.
+# --- Supervisor (LLM decides the route) ---
+# The Literal type forces the LLM to pick one of the allowed options.
+# The reason field makes it explain its choice — useful for understanding and debugging.
+
+class AfterExtractionDecision(BaseModel):
+    next: Literal["systems_found", "no_systems_found"]
+    reason: str
+
+
+class AfterAnalysisDecision(BaseModel):
+    next: Literal["info_missing", "ready_to_scope"]
+    reason: str
+
+
+supervisor_after_extraction = llm.with_structured_output(AfterExtractionDecision)
+supervisor_after_analysis = llm.with_structured_output(AfterAnalysisDecision)
+
 
 def route_after_extraction(state: AgentState) -> str:
-    return "has_systems" if state["systems"] else "no_systems"
+    decision = supervisor_after_extraction.invoke([
+        SystemMessage(content="You decide the next step in an integration workflow."),
+        HumanMessage(content=(
+            f"The user said: '{state['message']}'\n"
+            f"Systems detected: {state['systems']}\n\n"
+            "If no systems were detected, choose no_systems_found.\n"
+            "If systems were detected, choose systems_found."
+        )),
+    ])
+    print(f"[llm supervisor] after extraction → {decision.next} | reason: {decision.reason}")
+    return decision.next
 
 
 def route_after_analysis(state: AgentState) -> str:
-    if state["analysis"].missing_info:
-        return "incomplete"
-    return "complete"
+    decision = supervisor_after_analysis.invoke([
+        SystemMessage(content="You decide the next step in an integration workflow."),
+        HumanMessage(content=(
+            f"The analysis is complete. Missing info: {state['analysis'].missing_info}\n\n"
+            "If there is missing info, choose info_missing.\n"
+            "If nothing is missing, choose ready_to_scope."
+        )),
+    ])
+    print(f"[llm supervisor] after analysis → {decision.next} | reason: {decision.reason}")
+    return decision.next
 
 
 # --- Graph ---
@@ -104,24 +146,26 @@ graph_builder.add_node("generate_scope", generate_scope)
 
 graph_builder.add_edge(START, "extract_systems")
 graph_builder.add_conditional_edges("extract_systems", route_after_extraction, {
-    "no_systems": "ask_clarification",
-    "has_systems": "analyze_integration",
+    "systems_found":    "analyze_integration",
+    "no_systems_found": "ask_clarification",
 })
 graph_builder.add_conditional_edges("analyze_integration", route_after_analysis, {
-    "incomplete": "ask_missing_info",
-    "complete": "generate_scope",
+    "info_missing":   "ask_missing_info",
+    "ready_to_scope": "generate_scope",
 })
 graph_builder.add_edge("ask_clarification", END)
 graph_builder.add_edge("ask_missing_info", END)
 graph_builder.add_edge("generate_scope", END)
 
-# MemorySaver keeps state between calls. Same thread_id = same conversation.
 graph = graph_builder.compile(checkpointer=MemorySaver())
+
+print("\n=== HYBRID: graph structure ===")
+print(graph.get_graph().draw_ascii())
 
 
 # --- Entry point ---
 
-def run_agent(message: str, thread_id: str) -> str:
+def run_hybrid_agent(message: str, thread_id: str) -> str:
     state = {"message": message, "systems": [], "missing_info": [], "analysis": None, "answer": None}
     config = {"configurable": {"thread_id": thread_id}}
     result = graph.invoke(state, config=config)

@@ -1,0 +1,145 @@
+# =============================================================================
+# PATTERN: Human-in-the-Loop
+# =============================================================================
+# Same ReAct loop as pure_agent, but with one key addition:
+# the agent can pause and ask the user a question before continuing.
+#
+# How it works:
+#   1. User sends a message → agent starts running
+#   2. If the LLM needs more info, it calls the `ask_user` tool
+#   3. `ask_user` raises an Interrupt — the graph PAUSES and returns the question
+#   4. The API returns the question to the user (with status="waiting_for_user")
+#   5. User sends their answer with the same thread_id
+#   6. The graph RESUMES from where it paused, with the answer injected
+#   7. The LLM continues and eventually produces the final answer
+#
+# The key concept: the graph is not re-run from scratch on the second call.
+# MemorySaver saved the exact point where it paused, and it resumes from there.
+# =============================================================================
+
+from langchain_core.tools import tool
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.prebuilt import create_react_agent
+from langgraph.types import Command, interrupt
+
+
+# --- Tools ---
+
+SYSTEM_INFO = {
+    "odoo":       "ERP | API: REST + XML-RPC | Open source, self-hosted or cloud.",
+    "shopify":    "E-commerce | API: REST + GraphQL | Hosted only, large app ecosystem.",
+    "hubspot":    "CRM | API: REST | Free tier available, strong marketing automation.",
+    "stripe":     "Payments | API: REST | Event-driven via webhooks, best-in-class.",
+    "quickbooks": "Accounting | API: REST (OAuth 2.0) | Common for SMBs, sandbox available.",
+}
+
+COMPATIBILITY = {
+    "odoo+shopify":       "high — well-documented, many existing connectors",
+    "odoo+hubspot":       "medium — possible via REST, some field mapping needed",
+    "shopify+hubspot":    "high — native HubSpot integration available",
+    "shopify+stripe":     "high — Stripe is Shopify's default payment processor",
+    "odoo+stripe":        "medium — requires custom webhook handling",
+    "hubspot+quickbooks": "medium — common combo, third-party connectors exist",
+    "odoo+quickbooks":    "low — overlapping features; usually one replaces the other",
+}
+
+
+@tool
+def get_system_info(system_name: str) -> str:
+    """Returns technical info about a software system (API type, notes)."""
+    info = SYSTEM_INFO.get(system_name.lower().strip())
+    if not info:
+        return f"Unknown system '{system_name}'. Known: {', '.join(SYSTEM_INFO.keys())}."
+    return f"{system_name.title()}: {info}"
+
+
+@tool
+def check_compatibility(system_a: str, system_b: str) -> str:
+    """Checks how compatible two systems are for integration."""
+    a, b = system_a.lower().strip(), system_b.lower().strip()
+    result = COMPATIBILITY.get(f"{a}+{b}") or COMPATIBILITY.get(f"{b}+{a}")
+    if not result:
+        return f"No data for {system_a} + {system_b}. A custom integration would be needed."
+    return f"{system_a.title()} ↔ {system_b.title()}: {result}"
+
+
+@tool
+def estimate_timeline(complexity: str) -> str:
+    """Returns a rough timeline estimate. Use 'low', 'medium', or 'high' as complexity."""
+    timelines = {
+        "low":    "1–2 weeks. Likely a pre-built connector or simple webhook setup.",
+        "medium": "3–6 weeks. Custom field mapping, OAuth setup, and testing required.",
+        "high":   "2–4 months. Multiple systems, custom logic, and staging environment needed.",
+    }
+    return timelines.get(complexity.lower().strip()) or "Unknown complexity. Use 'low', 'medium', or 'high'."
+
+
+@tool
+def ask_user(question: str) -> str:
+    """
+    Pauses the agent and asks the user a question.
+    Use this when you are missing information needed to continue.
+    The user's answer will be returned so you can proceed.
+    """
+    # interrupt() pauses the graph here and sends the question back to the caller.
+    # The graph will resume from this exact point when the user replies.
+    user_answer = interrupt(question)
+    return user_answer
+
+
+# --- Agent ---
+
+SYSTEM_PROMPT = """You are an integration consultant helping SMBs plan software integrations.
+
+When a user asks about integrating systems:
+1. Call get_system_info for each system mentioned.
+2. Call check_compatibility to evaluate the pairing.
+3. Call estimate_timeline based on what you find.
+4. Write a clear, practical recommendation.
+
+If the user's message is missing key information (e.g. which systems, what data to sync),
+call ask_user to request the missing details before proceeding.
+
+Always use the tools — don't guess from memory."""
+
+checkpointer = MemorySaver()
+
+agent = create_react_agent(
+    model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
+    tools=[get_system_info, check_compatibility, estimate_timeline, ask_user],
+    prompt=SYSTEM_PROMPT,
+    checkpointer=checkpointer,
+)
+
+
+# --- Entry point ---
+# Returns either:
+#   {"status": "done",              "answer": "..."}   → final answer, conversation complete
+#   {"status": "waiting_for_user",  "answer": "..."}   → agent asked a question, send answer back
+
+def run_human_in_the_loop_agent(message: str, thread_id: str) -> dict:
+    config = {"configurable": {"thread_id": thread_id}}
+
+    # Check if this thread is already paused waiting for user input.
+    # If so, resume it by injecting the new message as the answer to the interrupt.
+    state = agent.get_state(config)
+    is_paused = bool(state.next)
+
+    if is_paused:
+        print(f"[human-in-the-loop] resuming paused thread with user answer: '{message}'")
+        # Command(resume=...) injects the user's answer into the interrupted tool call
+        result = agent.invoke(Command(resume=message), config=config)
+    else:
+        print(f"[human-in-the-loop] starting new turn")
+        result = agent.invoke({"messages": [("user", message)]}, config=config)
+
+    # Check if the agent paused again (another interrupt / another question)
+    state_after = agent.get_state(config)
+    if state_after.next:
+        # The last message is the question the agent is asking
+        question = result["messages"][-1].content
+        print(f"[human-in-the-loop] agent paused — question: {question}")
+        return {"status": "waiting_for_user", "answer": question}
+
+    return {"status": "done", "answer": result["messages"][-1].content}

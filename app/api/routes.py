@@ -1,8 +1,22 @@
+import uuid
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
 
-from app.agents.integration_agent import run_agent
-from app.agents.tools_agent import run_tools_agent
-from app.schemas.chat import ChatRequest, ChatResponse
+from app.agents.traditional_agent import run_traditional_agent
+from app.agents.pure_agent import run_pure_agent
+from app.agents.hybrid_agent import run_hybrid_agent
+from app.agents.human_in_the_loop_agent import run_human_in_the_loop_agent
+
+
+class ApiRequest(BaseModel):
+    message: str
+    thread_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+
+
+class ApiResponse(BaseModel):
+    answer: str
+    thread_id: str
+
 
 router = APIRouter()
 
@@ -12,15 +26,35 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# Graph agent: you define the flow manually with nodes and edges
-@router.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
-    answer = run_agent(request.message, request.thread_id)
-    return ChatResponse(answer=answer, thread_id=request.thread_id)
+# You control the entire flow. Python if/else decides every route.
+# The LLM is only called to generate content, never to make decisions.
+@router.post("/traditional", response_model=ApiResponse)
+def traditional(request: ApiRequest) -> ApiResponse:
+    answer = run_traditional_agent(request.message, request.thread_id)
+    return ApiResponse(answer=answer, thread_id=request.thread_id)
 
 
-# ReAct agent: the LLM decides which tools to call and when to stop
-@router.post("/tools-chat", response_model=ChatResponse)
-def tools_chat(request: ChatRequest) -> ChatResponse:
-    answer = run_tools_agent(request.message, request.thread_id)
-    return ChatResponse(answer=answer, thread_id=request.thread_id)
+# The LLM controls the entire flow. You give it tools and a goal.
+# No graph, no routing functions — the LLM decides what to call and when to stop.
+@router.post("/pure-agent", response_model=ApiResponse)
+def pure_agent(request: ApiRequest) -> ApiResponse:
+    answer = run_pure_agent(request.message, request.thread_id)
+    return ApiResponse(answer=answer, thread_id=request.thread_id)
+
+
+# You define the graph structure. The LLM decides which edge to take at each junction.
+# Most common production pattern.
+@router.post("/hybrid", response_model=ApiResponse)
+def hybrid(request: ApiRequest) -> ApiResponse:
+    answer = run_hybrid_agent(request.message, request.thread_id)
+    return ApiResponse(answer=answer, thread_id=request.thread_id)
+
+
+# The agent can pause mid-run and ask the user for missing information.
+# Send the same thread_id with your answer and the agent resumes from where it paused.
+# Response includes a "status" field: "done" or "waiting_for_user".
+@router.post("/human-in-the-loop")
+def human_in_the_loop(request: ApiRequest) -> dict:
+    result = run_human_in_the_loop_agent(request.message, request.thread_id)
+    result["thread_id"] = request.thread_id
+    return result
