@@ -2,10 +2,10 @@ import uuid
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.agents.traditional_agent import run_traditional_agent
-from app.agents.pure_agent import run_pure_agent
-from app.agents.hybrid_agent import run_hybrid_agent
-from app.agents.human_in_the_loop_agent import run_human_in_the_loop_agent
+from app.agents.workflow_python_routing import run_traditional_agent
+from app.agents.workflow_llm_routing import run_hybrid_agent
+from app.agents.agent_react import run_pure_agent
+from app.agents.agent_human_in_the_loop import run_human_in_the_loop_agent
 
 
 class ApiRequest(BaseModel):

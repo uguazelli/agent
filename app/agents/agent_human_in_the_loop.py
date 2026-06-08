@@ -22,6 +22,11 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
 from langgraph.types import Command, interrupt
+from pydantic import BaseModel
+
+
+class FinalAnswer(BaseModel):
+    answer: str
 
 
 # --- Tools ---
@@ -109,6 +114,7 @@ agent = create_react_agent(
     model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
     tools=[get_system_info, check_compatibility, estimate_timeline, ask_user],
     prompt=SYSTEM_PROMPT,
+    response_format=FinalAnswer,
     checkpointer=checkpointer,
 )
 
@@ -139,7 +145,9 @@ def run_human_in_the_loop_agent(message: str, thread_id: str) -> dict:
     if state_after.next:
         # The last message is the question the agent is asking
         question = result["messages"][-1].content
+        if isinstance(question, list):
+            question = " ".join(block.get("text", "") for block in question if isinstance(block, dict))
         print(f"[human-in-the-loop] agent paused — question: {question}")
         return {"status": "waiting_for_user", "answer": question}
 
-    return {"status": "done", "answer": result["messages"][-1].content}
+    return {"status": "done", "answer": result["structured_response"].answer}

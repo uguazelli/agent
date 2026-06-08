@@ -18,28 +18,32 @@ from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
+from pydantic import BaseModel
 
+
+class FinalAnswer(BaseModel):
+    answer: str
 
 # --- Tools ---
 # These are the only things you define. The LLM reads the docstring to decide
 # when and why to call each one. The docstring IS the instruction to the LLM.
 
 SYSTEM_INFO = {
-    "odoo":       "ERP | API: REST + XML-RPC | Open source, self-hosted or cloud.",
-    "shopify":    "E-commerce | API: REST + GraphQL | Hosted only, large app ecosystem.",
-    "hubspot":    "CRM | API: REST | Free tier available, strong marketing automation.",
-    "stripe":     "Payments | API: REST | Event-driven via webhooks, best-in-class.",
+    "odoo": "ERP | API: REST + XML-RPC | Open source, self-hosted or cloud.",
+    "shopify": "E-commerce | API: REST + GraphQL | Hosted only, large app ecosystem.",
+    "hubspot": "CRM | API: REST | Free tier available, strong marketing automation.",
+    "stripe": "Payments | API: REST | Event-driven via webhooks, best-in-class.",
     "quickbooks": "Accounting | API: REST (OAuth 2.0) | Common for SMBs, sandbox available.",
 }
 
 COMPATIBILITY = {
-    "odoo+shopify":       "high — well-documented, many existing connectors",
-    "odoo+hubspot":       "medium — possible via REST, some field mapping needed",
-    "shopify+hubspot":    "high — native HubSpot integration available",
-    "shopify+stripe":     "high — Stripe is Shopify's default payment processor",
-    "odoo+stripe":        "medium — requires custom webhook handling",
+    "odoo+shopify": "high — well-documented, many existing connectors",
+    "odoo+hubspot": "medium — possible via REST, some field mapping needed",
+    "shopify+hubspot": "high — native HubSpot integration available",
+    "shopify+stripe": "high — Stripe is Shopify's default payment processor",
+    "odoo+stripe": "medium — requires custom webhook handling",
     "hubspot+quickbooks": "medium — common combo, third-party connectors exist",
-    "odoo+quickbooks":    "low — overlapping features; usually one replaces the other",
+    "odoo+quickbooks": "low — overlapping features; usually one replaces the other",
 }
 
 
@@ -48,7 +52,9 @@ def get_system_info(system_name: str) -> str:
     """Returns technical info about a software system (API type, notes)."""
     info = SYSTEM_INFO.get(system_name.lower().strip())
     if not info:
-        return f"Unknown system '{system_name}'. Known: {', '.join(SYSTEM_INFO.keys())}."
+        return (
+            f"Unknown system '{system_name}'. Known: {', '.join(SYSTEM_INFO.keys())}."
+        )
     return f"{system_name.title()}: {info}"
 
 
@@ -66,36 +72,41 @@ def check_compatibility(system_a: str, system_b: str) -> str:
 def estimate_timeline(complexity: str) -> str:
     """Returns a rough timeline estimate. Use 'low', 'medium', or 'high' as complexity."""
     timelines = {
-        "low":    "1–2 weeks. Likely a pre-built connector or simple webhook setup.",
+        "low": "1–2 weeks. Likely a pre-built connector or simple webhook setup.",
         "medium": "3–6 weeks. Custom field mapping, OAuth setup, and testing required.",
-        "high":   "2–4 months. Multiple systems, custom logic, and staging environment needed.",
+        "high": "2–4 months. Multiple systems, custom logic, and staging environment needed.",
     }
-    return timelines.get(complexity.lower().strip()) or "Unknown complexity. Use 'low', 'medium', or 'high'."
+    return (
+        timelines.get(complexity.lower().strip())
+        or "Unknown complexity. Use 'low', 'medium', or 'high'."
+    )
 
 
 # --- Agent ---
 # This is the entire "flow". One call. No graph. No routing.
 # create_react_agent builds the loop internally.
 
-SYSTEM_PROMPT = """You are an integration consultant helping SMBs plan software integrations.
-
+SYSTEM_PROMPT = """
+You are an integration consultant helping SMBs plan software integrations.
 When a user asks about integrating systems:
 1. Call get_system_info for each system mentioned.
 2. Call check_compatibility to evaluate the pairing.
 3. Call estimate_timeline based on what you find.
 4. Write a clear, practical recommendation.
-
-Always use the tools — don't guess from memory."""
+Always use the tools — don't guess from memory.
+"""
 
 agent = create_react_agent(
     model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
     tools=[get_system_info, check_compatibility, estimate_timeline],
     prompt=SYSTEM_PROMPT,
+    response_format=FinalAnswer,
     checkpointer=MemorySaver(),
 )
 
 
 # --- Entry point ---
+
 
 def run_pure_agent(message: str, thread_id: str) -> str:
     config = {"configurable": {"thread_id": thread_id}}
@@ -107,10 +118,12 @@ def run_pure_agent(message: str, thread_id: str) -> str:
         msg_type = type(msg).__name__
         if hasattr(msg, "tool_calls") and msg.tool_calls:
             for tool_call in msg.tool_calls:
-                print(f"  [{msg_type}] → called tool: {tool_call['name']}({tool_call['args']})")
+                print(
+                    f"  [{msg_type}] → called tool: {tool_call['name']}({tool_call['args']})"
+                )
         elif hasattr(msg, "name") and msg.name:
             print(f"  [ToolMessage] ← result from {msg.name}: {msg.content[:80]}...")
         else:
             print(f"  [{msg_type}]: {str(msg.content)[:80]}...")
 
-    return result["messages"][-1].content
+    return result["structured_response"].answer
