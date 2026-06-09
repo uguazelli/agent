@@ -10,6 +10,8 @@ dependencies = [
     "langchain-google-genai>=2.0.0",
     "langgraph>=0.2.0",
     "python-dotenv>=1.0.1",
+    "rapidfuzz>=3.14.5",
+    "tavily-python>=0.7.25",
     "uvicorn[standard]>=0.30.0",
 ]
 

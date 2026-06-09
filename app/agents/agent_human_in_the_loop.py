@@ -103,8 +103,8 @@ When a user asks about integrating systems:
 3. Call estimate_timeline based on what you find.
 4. Write a clear, practical recommendation.
 
-If the user's message is missing key information (e.g. which systems, what data to sync),
-call ask_user to request the missing details before proceeding.
+If the user's message is missing key information (e.g. which systems to integrate),
+call ask_user with this exact question: "Please name the systems you'd like to integrate (e.g. Odoo, Shopify, HubSpot)."
 
 Always use the tools — don't guess from memory."""
 
@@ -143,10 +143,9 @@ def run_human_in_the_loop_agent(message: str, thread_id: str) -> dict:
     # Check if the agent paused again (another interrupt / another question)
     state_after = agent.get_state(config)
     if state_after.next:
-        # The last message is the question the agent is asking
-        question = result["messages"][-1].content
-        if isinstance(question, list):
-            question = " ".join(block.get("text", "") for block in question if isinstance(block, dict))
+        # The question is stored in the interrupt value, not the last message
+        interrupts = [i for task in state_after.tasks for i in task.interrupts]
+        question = interrupts[0].value if interrupts else "Could you provide more details?"
         print(f"[human-in-the-loop] agent paused — question: {question}")
         return {"status": "waiting_for_user", "answer": question}
 

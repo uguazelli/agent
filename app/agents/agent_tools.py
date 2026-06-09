@@ -24,6 +24,7 @@ from pydantic import BaseModel
 class FinalAnswer(BaseModel):
     answer: str
 
+
 # --- Tools ---
 # These are the only things you define. The LLM reads the docstring to decide
 # when and why to call each one. The docstring IS the instruction to the LLM.
@@ -108,7 +109,7 @@ agent = create_react_agent(
 # --- Entry point ---
 
 
-def run_pure_agent(message: str, thread_id: str) -> str:
+def run_agent_tools(message: str, thread_id: str) -> str:
     config = {"configurable": {"thread_id": thread_id}}
     result = agent.invoke({"messages": [("user", message)]}, config=config)
 
