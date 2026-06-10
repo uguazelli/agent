@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.agents.agent_human_in_the_loop import run_human_in_the_loop_agent
+from app.agents.agent_loop import run_agent_loop
 from app.agents.agent_prompt_injection import run_prompt_injection_agent
 from app.agents.agent_prompt_injection_safe import run_prompt_injection_safe_agent
 from app.agents.agent_tools import run_agent_tools
@@ -83,6 +84,14 @@ def prompt_injection_unsafe(request: SqlInjectionRequest) -> ApiResponse:
 @router.post("/prompt-injection-safe", response_model=ApiResponse)
 def prompt_injection_safe(request: SqlInjectionRequest) -> ApiResponse:
     answer = run_prompt_injection_safe_agent(request.username)
+    return ApiResponse(answer=answer, thread_id=request.thread_id)
+
+
+# A raw agent loop built from scratch — no LangGraph, no framework.
+# The LLM decides which tools to call, in what order, and when to stop.
+@router.post("/agent-loop", response_model=ApiResponse)
+def agent_loop(request: ApiRequest) -> ApiResponse:
+    answer = run_agent_loop(request.message)
     return ApiResponse(answer=answer, thread_id=request.thread_id)
 
 
