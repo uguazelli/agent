@@ -87,8 +87,11 @@ def ask_user(question: str) -> str:
     Use this when you are missing information needed to continue.
     The user's answer will be returned so you can proceed.
     """
-    # interrupt() pauses the graph here and sends the question back to the caller.
-    # The graph will resume from this exact point when the user replies.
+    # interrupt() is the key concept here:
+    # it freezes the entire graph state in memory at this exact line.
+    # The HTTP response goes back to the caller with the question.
+    # When the user replies with the same thread_id, execution resumes
+    # on the next line — user_answer gets the reply, and the loop continues.
     user_answer = interrupt(question)
     return user_answer
 
@@ -127,26 +130,28 @@ agent = create_react_agent(
 def run_human_in_the_loop_agent(message: str, thread_id: str) -> dict:
     config = {"configurable": {"thread_id": thread_id}}
 
-    # Check if this thread is already paused waiting for user input.
-    # If so, resume it by injecting the new message as the answer to the interrupt.
     state = agent.get_state(config)
     is_paused = bool(state.next)
 
     if is_paused:
-        print(f"[human-in-the-loop] resuming paused thread with user answer: '{message}'")
-        # Command(resume=...) injects the user's answer into the interrupted tool call
+        # Thread was frozen by interrupt() — inject the user's answer and resume
+        print(f"\n=== HUMAN-IN-THE-LOOP ===")
+        print(f"  resuming paused thread")
+        print(f"  → LLM  user answered: {message!r}")
         result = agent.invoke(Command(resume=message), config=config)
     else:
-        print(f"[human-in-the-loop] starting new turn")
+        print(f"\n=== HUMAN-IN-THE-LOOP ===")
+        print(f"  starting new turn")
+        print(f"  → LLM  message: {message!r}")
         result = agent.invoke({"messages": [("user", message)]}, config=config)
 
-    # Check if the agent paused again (another interrupt / another question)
     state_after = agent.get_state(config)
     if state_after.next:
-        # The question is stored in the interrupt value, not the last message
+        # interrupt() was called — graph is frozen again waiting for user
         interrupts = [i for task in state_after.tasks for i in task.interrupts]
         question = interrupts[0].value if interrupts else "Could you provide more details?"
-        print(f"[human-in-the-loop] agent paused — question: {question}")
+        print(f"  ← LLM  paused — asking: {question!r}")
         return {"status": "waiting_for_user", "answer": question}
 
+    print(f"  ← LLM  final answer ready")
     return {"status": "done", "answer": result["structured_response"].answer}

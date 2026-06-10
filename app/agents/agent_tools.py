@@ -85,7 +85,8 @@ def estimate_timeline(complexity: str) -> str:
 
 # --- Agent ---
 # This is the entire "flow". One call. No graph. No routing.
-# create_react_agent builds the loop internally.
+# create_react_agent builds the loop internally — it runs the same while True
+# loop you can see in agent_loop.py, just hidden inside the framework.
 
 SYSTEM_PROMPT = """
 You are an integration consultant helping SMBs plan software integrations.
@@ -110,21 +111,25 @@ agent = create_react_agent(
 
 
 def run_agent_tools(message: str, thread_id: str) -> str:
+    print(f"\n=== PURE AGENT (ReAct loop hidden inside create_react_agent) ===")
+    print(f"  → LLM  message: {message!r}")
+
     config = {"configurable": {"thread_id": thread_id}}
     result = agent.invoke({"messages": [("user", message)]}, config=config)
 
-    # Print every step so you can see the ReAct loop happening
-    print("\n=== PURE AGENT: steps taken ===")
+    # The loop already ran — print what happened step by step from the message history
+    print(f"\n  steps taken by the hidden loop:")
     for msg in result["messages"]:
         msg_type = type(msg).__name__
         if hasattr(msg, "tool_calls") and msg.tool_calls:
-            for tool_call in msg.tool_calls:
-                print(
-                    f"  [{msg_type}] → called tool: {tool_call['name']}({tool_call['args']})"
-                )
+            for tc in msg.tool_calls:
+                print(f"    ← LLM   wants tool: {tc['name']}({tc['args']})")
         elif hasattr(msg, "name") and msg.name:
-            print(f"  [ToolMessage] ← result from {msg.name}: {msg.content[:80]}...")
+            print(f"    → tool  {msg.name} returned: {str(msg.content)[:80]}")
+        elif msg_type == "HumanMessage":
+            pass   # skip — we already printed the input above
         else:
-            print(f"  [{msg_type}]: {str(msg.content)[:80]}...")
+            print(f"    ← LLM   final answer: {str(msg.content)[:80]}...")
 
+    print(f"\n  ← LLM  final answer ready")
     return result["structured_response"].answer

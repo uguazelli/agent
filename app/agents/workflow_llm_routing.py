@@ -80,6 +80,7 @@ def ask_clarification(_state: AgentState) -> dict:
 def analyze_integration(state: AgentState) -> dict:
     if state["analysis"] is not None:
         return {}
+    print(f"  → LLM  analyze_integration | message: {state['message']!r} | systems: {state['systems']}")
     analysis = structured_llm.invoke(
         [
             SystemMessage(
@@ -90,6 +91,7 @@ def analyze_integration(state: AgentState) -> dict:
             ),
         ]
     )
+    print(f"  ← LLM  analysis done | missing_info: {analysis.missing_info} | complexity: {analysis.complexity}")
     return {"analysis": analysis, "missing_info": analysis.missing_info}
 
 
@@ -100,6 +102,7 @@ def ask_missing_info(state: AgentState) -> dict:
 
 def generate_scope(state: AgentState) -> dict:
     analysis = state["analysis"]
+    print(f"  → LLM  generate_scope | systems: {analysis.systems_detected} | complexity: {analysis.complexity}")
     response = scoped_llm.invoke(
         [
             SystemMessage(
@@ -116,6 +119,7 @@ def generate_scope(state: AgentState) -> dict:
             ),
         ]
     )
+    print(f"  ← LLM  scope generated ({len(response.answer)} chars)")
     return {"answer": response.answer}
 
 
@@ -222,6 +226,8 @@ print(graph.get_graph().draw_ascii())
 
 
 def run_workflow(message: str, thread_id: str) -> str:
+    print(f"\n=== WORKFLOW (graph + LLM supervisor) ===")
+    print(f"  → user message: {message!r}")
     state = {
         "message": message,
         "systems": [],
@@ -231,4 +237,5 @@ def run_workflow(message: str, thread_id: str) -> str:
     }
     config = {"configurable": {"thread_id": thread_id}}
     result = graph.invoke(state, config=config)
+    print(f"  ← final answer ready")
     return result["answer"]

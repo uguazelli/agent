@@ -121,28 +121,29 @@ def run_loop_agent(message: str) -> str:
 
     while True:
         step += 1
-        print(f"\n  ── step {step}: calling LLM ──────────────────────────────────")
+        print(f"\n  ┌─ step {step} ───────────────────────────────────────────────────")
+        print(f"  │  → LLM  ({len(messages)} messages in context)")
 
         response = llm_with_tools.invoke(messages)
         messages.append(response)
 
         # No tool calls = LLM decided it has enough info and is done
         if not response.tool_calls:
-            print(f"\n  ── LLM returned a final answer (no more tool calls) ─────────")
-            print(f"  DONE after {step} LLM calls")
             content = response.content
             if isinstance(content, list):
                 content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+            print(f"  │  ← LLM  final answer (no tool calls — loop ends here)")
+            print(f"  └────────────────────────────────────────────────────────────")
+            print(f"\n  DONE in {step} LLM call(s)")
             return content
 
-        # LLM wants to call one or more tools
-        print(f"  LLM wants {len(response.tool_calls)} tool call(s):")
+        # LLM wants to call tools — run them and loop again
+        print(f"  │  ← LLM  wants {len(response.tool_calls)} tool call(s) — looping")
+        print(f"  └────────────────────────────────────────────────────────────")
         for tool_call in response.tool_calls:
-            result  = execute_tool(tool_call)
-            # Append the tool result so the LLM can see it in the next iteration
+            result = execute_tool(tool_call)
+            # Append the result so the LLM sees it on the next iteration
             messages.append(ToolMessage(content=result, tool_call_id=tool_call["id"]))
-
-        # Loop continues — LLM will see the tool results and decide what to do next
 
 
 # --- Entry point ---
