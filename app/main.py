@@ -1,3 +1,6 @@
+from dotenv import load_dotenv
+load_dotenv()  # must run before any agent import — agents init the LLM at module level
+
 from fastapi import FastAPI
 
 from app.api.routes import router

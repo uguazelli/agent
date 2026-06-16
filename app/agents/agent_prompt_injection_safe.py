@@ -27,6 +27,7 @@
 
 import re
 import sqlite3
+from typing import Optional
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -65,7 +66,7 @@ LLM = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
 # Only allow usernames that look like real usernames.
 # Anything else is rejected immediately — before the LLM or DB is ever called.
 
-def _validate_username(username: str) -> str | None:
+def _validate_username(username: str) -> Optional[str]:
     if not re.fullmatch(r"[a-zA-Z0-9_]{1,50}", username):
         return (
             f"Invalid username '{username}'. "

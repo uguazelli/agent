@@ -9,6 +9,7 @@ dependencies = [
     "langchain>=0.3.0",
     "langchain-google-genai>=2.0.0",
     "langgraph>=0.2.0",
+    "mcp[cli]>=1.27.2",
     "python-dotenv>=1.0.1",
     "rapidfuzz>=3.14.5",
     "tavily-python>=0.7.25",

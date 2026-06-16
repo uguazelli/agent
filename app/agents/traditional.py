@@ -130,8 +130,7 @@ graph_builder.add_edge("escalate_to_human",   END)
 
 graph = graph_builder.compile(checkpointer=MemorySaver())
 
-print("\n=== TRADITIONAL: graph structure ===")
-print(graph.get_graph().draw_ascii())
+print("\n=== TRADITIONAL: graph compiled ===")
 
 
 # --- Entry point ---
