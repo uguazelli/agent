@@ -64,22 +64,33 @@ Raw agent loop built from scratch with no framework. Best file to read if you wa
 
 ---
 
-## MCP Servers (`app/mcp/`)
+## MCP Servers (`mcp/`)
 
-MCP (Model Context Protocol) lets AI clients (Claude Desktop, Cursor, Windsurf) discover and call tools exposed by a server. MCP servers are standalone processes — they don't appear in `/docs` and are not called via HTTP.
+MCP (Model Context Protocol) lets AI clients (Claude Desktop, Cursor, Windsurf) discover and call tools exposed by a server. MCP servers are standalone processes — they don't appear in `/docs` and are not called via HTTP. That's why this folder lives outside `app/`.
 
-**mcp_calculator.py** — tools: `add`, `subtract`, `multiply`, `divide`
+**mcp_server.py** — one process, one connection, all tools available at once.
 
-**mcp_todo.py** — tools: `add_todo`, `complete_todo`, `clear_todos` and a resource `todo://list`
+Calculator tools: `add`, `subtract`, `multiply`, `divide`
+
+Todo tools: `add_todo`, `complete_todo`, `clear_todos` and a resource `todo://list`
 
 ### Test with the MCP Inspector
 
 ```bash
-uv run mcp dev app/mcp/mcp_calculator.py
-uv run mcp dev app/mcp/mcp_todo.py
+uv run mcp dev mcp/mcp_server.py
 ```
 
-Opens a browser UI where you can call each tool manually.
+Opens a browser UI where you can call each tool manually. Use this command — do not open the inspector directly and configure it by hand, as it won't know your project path.
+
+### Run with SSE transport (HTTP)
+
+Use this when connecting a remote client or another service over HTTP instead of stdio.
+
+```bash
+uv run python mcp/mcp_server.py --sse
+```
+
+The `/sse` endpoint will be available at `http://localhost:8001/sse`.
 
 ### Connect to Claude Desktop
 
@@ -90,22 +101,13 @@ Config file location:
 ```json
 {
   "mcpServers": {
-    "calculator": {
+    "agent-learning": {
       "command": "uv",
       "args": [
         "run",
         "--project", "/Users/uguazelli/Documents/Projects/Learning/agent-learning-project",
         "python",
-        "app/mcp/mcp_calculator.py"
-      ]
-    },
-    "todo": {
-      "command": "uv",
-      "args": [
-        "run",
-        "--project", "/Users/uguazelli/Documents/Projects/Learning/agent-learning-project",
-        "python",
-        "app/mcp/mcp_todo.py"
+        "mcp/mcp_server.py"
       ]
     }
   }

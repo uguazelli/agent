@@ -33,7 +33,7 @@ router = APIRouter()
 
 @router.get("/health")
 def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "Ola Herlaman"}
 
 
 # You control the entire flow. Python if/else decides every route.
