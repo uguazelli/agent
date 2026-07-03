@@ -14,7 +14,7 @@
 
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 from pydantic import BaseModel
 from tavily import TavilyClient
 
@@ -44,10 +44,10 @@ SYSTEM_PROMPT = """You are a research assistant with access to the internet.
 When asked a question, search the web for current information and give a clear, concise answer.
 Always base your answer on what you find — don't rely on your training data."""
 
-agent = create_react_agent(
+agent = create_agent(
     model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
     tools=[search_web],
-    prompt=SYSTEM_PROMPT,
+    system_prompt=SYSTEM_PROMPT,
     response_format=FinalAnswer,
 )
 

@@ -20,7 +20,7 @@
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
@@ -113,10 +113,10 @@ Always use the tools — don't guess from memory."""
 
 checkpointer = MemorySaver()
 
-agent = create_react_agent(
+agent = create_agent(
     model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
     tools=[get_system_info, check_compatibility, estimate_timeline, ask_user],
-    prompt=SYSTEM_PROMPT,
+    system_prompt=SYSTEM_PROMPT,
     response_format=FinalAnswer,
     checkpointer=checkpointer,
 )
