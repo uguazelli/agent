@@ -1,15 +1,22 @@
 # =============================================================================
-# PATTERN: Raw Agent Loop (no LangGraph, no framework — built from scratch)
+# PATTERN: Manual Agent Loop (we write the loop; LangChain handles message format)
 # =============================================================================
-# This is the simplest possible agent, written by hand.
-# No LangGraph. No LangChain abstractions. Just:
+# This is the loop written by hand. LangChain still helps describe tools and
+# format messages, but it does not control the while loop.
 #
 #   1. Define tools as plain Python functions
 #   2. Give the LLM those tools
 #   3. Loop:
 #        - call the LLM
-#        - if it wants to call a tool → run it, send result back, loop again
-#        - if it returns plain text → it decided it's done, break
+#        - inspect the response:
+#            * tool_calls is NOT empty → run the requested tools, send their
+#              results back, and continue to the next loop iteration
+#            * tool_calls IS empty → the LLM has produced its final answer;
+#              return that text and leave the loop
+#
+# Important: the loop does not stop because Python guessed that the work is
+# complete. It stops only when the LLM responds without requesting a tool.
+# That response is the final answer we return to the user.
 #
 # The LLM decides:
 #   - which tools to call
@@ -87,6 +94,7 @@ TOOLS = [list_categories, get_total_spent, get_budget, flag_over_budget]
 TOOL_MAP = {t.name: t for t in TOOLS}
 
 def execute_tool(tool_call: dict) -> str:
+    # The model gives us a tool name and arguments; Python runs that function.
     name = tool_call["name"]
     args = tool_call["args"]
     fn   = TOOL_MAP[name]
@@ -112,29 +120,39 @@ def run_loop_agent(message: str) -> str:
         HumanMessage(content=message),
     ]
 
-    step = 0
-
-    while True:
-        step += 1
+    # t stops after 10 turns if something goes wrong.
+    for step in range(1, 11):
         print(f"\nStep {step}: calling the LLM")
 
+        # Send the conversation so the model can see previous tool results.
         response = llm_with_tools.invoke(messages)
         messages.append(response)
 
-        # No tool calls = LLM decided it has enough info and is done
+        # This is the loop's stopping condition:
+        # an empty tool_calls list means the LLM is answering the user now,
+        # rather than asking Python to run another tool.
         if not response.tool_calls:
             content = response.content
-            if isinstance(content, list):
-                content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
-            print("LLM returned text, so the loop ends.")
+
+            # The LLM can return either one text string or a list of content
+            # blocks, so we handle the list form separately.
+            if type(content) is list:
+                # Each content block may be represented as a dictionary.
+                content = " ".join(
+                    block.get("text", "")
+                    for block in content
+                    if type(block) is dict
+                )
+            print("No tool calls requested → this is the final answer. \nReturning the answer → leaving the for loop.")
             return content
 
-        # LLM wants to call tools — run them and loop again
-        print(f"LLM requested {len(response.tool_calls)} tool call(s).")
+        print(f"Tool calls found ({len(response.tool_calls)}) → the loop continues after they run.")
         for tool_call in response.tool_calls:
             result = execute_tool(tool_call)
             # Append the result so the LLM sees it on the next iteration
             messages.append(ToolMessage(content=result, tool_call_id=tool_call["id"]))
+
+    return "The agent reached the maximum number of steps without finishing."
 
 
 # --- Entry point ---

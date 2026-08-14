@@ -13,6 +13,7 @@ MATCH_SCORE = 75
 def find_systems(message: str) -> list[str]:
     """Find known system names, including small typos."""
     systems = []
+    # Compare each word in the message with the names in KNOWN_SYSTEMS.
     for word in message.lower().replace(",", " ").replace("+", " ").split():
         match = process.extractOne(word, KNOWN_SYSTEMS, scorer=fuzz.ratio)
         if match and match[1] >= MATCH_SCORE and match[0] not in systems:
@@ -21,6 +22,7 @@ def find_systems(message: str) -> list[str]:
 
 
 def run_traditional_agent(message: str) -> str:
+    # This lesson is stateless: there is no conversation to remember.
     systems = find_systems(message)
 
     # This is the entire decision: Python chooses the path.

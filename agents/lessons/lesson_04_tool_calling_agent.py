@@ -1,121 +1,85 @@
-# =============================================================================
-# PATTERN: Pure Agent (ReAct loop)
-# =============================================================================
-# The LLM controls everything. You give it tools and a goal.
-# It decides which tools to call, in what order, how many times,
-# and when it has enough information to stop.
-#
-# There is no graph_builder, no edges, no routing functions.
-# The "flow" is not something you draw — it emerges from the LLM's reasoning.
-#
-# ReAct = Reason + Act
-#   Reason: LLM looks at what it knows and decides what to do next
-#   Act:    LLM calls a tool
-#   ...loop until LLM decides it has enough to answer
-# =============================================================================
+"""Lesson 4: the same budget agent, with LangChain running the loop.
 
-from langchain_core.tools import tool
-from langchain.agents import create_agent
-from pydantic import BaseModel
+Compare this file with lesson_03_manual_agent_loop.py. The tools and data are
+the same. The important difference is that LangChain now handles the loop.
+"""
 
-from langchain_openai import ChatOpenAI
 import os
+
+from langchain.agents import create_agent
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from pydantic import BaseModel
 
 
 class FinalAnswer(BaseModel):
     answer: str
 
 
-# --- Tools ---
-# These are the only things you define. The LLM reads the docstring to decide
-# when and why to call each one. The docstring IS the instruction to the LLM.
-
-SYSTEM_INFO = {
-    "odoo": "ERP | API: REST + XML-RPC | Open source, self-hosted or cloud.",
-    "shopify": "E-commerce | API: REST + GraphQL | Hosted only, large app ecosystem.",
-    "hubspot": "CRM | API: REST | Free tier available, strong marketing automation.",
-    "stripe": "Payments | API: REST | Event-driven via webhooks, best-in-class.",
-    "quickbooks": "Accounting | API: REST (OAuth 2.0) | Common for SMBs, sandbox available.",
+EXPENSES = {
+    "travel": [120, 340, 89, 450],
+    "software": [99, 199, 49],
+    "meals": [45, 30, 80, 60, 55],
+    "equipment": [1200, 350],
 }
 
-COMPATIBILITY = {
-    "odoo+shopify": "high — well-documented, many existing connectors",
-    "odoo+hubspot": "medium — possible via REST, some field mapping needed",
-    "shopify+hubspot": "high — native HubSpot integration available",
-    "shopify+stripe": "high — Stripe is Shopify's default payment processor",
-    "odoo+stripe": "medium — requires custom webhook handling",
-    "hubspot+quickbooks": "medium — common combo, third-party connectors exist",
-    "odoo+quickbooks": "low — overlapping features; usually one replaces the other",
+BUDGETS = {
+    "travel": 800,
+    "software": 400,
+    "meals": 200,
+    "equipment": 1000,
 }
 
 
 @tool
-def get_system_info(system_name: str) -> str:
-    """Returns technical info about a software system (API type, notes)."""
-    info = SYSTEM_INFO.get(system_name.lower().strip())
-    if not info:
-        return (
-            f"Unknown system '{system_name}'. Known: {', '.join(SYSTEM_INFO.keys())}."
-        )
-    return f"{system_name.title()}: {info}"
+def list_categories() -> list[str]:
+    """Returns all expense categories available to check."""
+    return list(EXPENSES.keys())
 
 
 @tool
-def check_compatibility(system_a: str, system_b: str) -> str:
-    """Checks how compatible two systems are for integration."""
-    a, b = system_a.lower().strip(), system_b.lower().strip()
-    result = COMPATIBILITY.get(f"{a}+{b}") or COMPATIBILITY.get(f"{b}+{a}")
-    if not result:
-        return f"No data for {system_a} + {system_b}. A custom integration would be needed."
-    return f"{system_a.title()} ↔ {system_b.title()}: {result}"
+def get_total_spent(category: str) -> str:
+    """Returns the total amount spent for a category."""
+    items = EXPENSES.get(category.lower())
+    if items is None:
+        return f"Unknown category: {category}"
+    return f"{category}: spent ${sum(items)} across {len(items)} expenses"
 
 
 @tool
-def estimate_timeline(complexity: str) -> str:
-    """Returns a rough timeline estimate. Use 'low', 'medium', or 'high' as complexity."""
-    timelines = {
-        "low": "1–2 weeks. Likely a pre-built connector or simple webhook setup.",
-        "medium": "3–6 weeks. Custom field mapping, OAuth setup, and testing required.",
-        "high": "2–4 months. Multiple systems, custom logic, and staging environment needed.",
-    }
-    return (
-        timelines.get(complexity.lower().strip())
-        or "Unknown complexity. Use 'low', 'medium', or 'high'."
-    )
+def get_budget(category: str) -> str:
+    """Returns the budget limit for a category."""
+    limit = BUDGETS.get(category.lower())
+    return f"{category}: budget limit is ${limit}" if limit else f"No budget for {category}"
 
 
-# --- Agent ---
-# This is the entire "flow". One call. No graph. No routing.
-# create_react_agent builds the loop internally — it runs the same while True
-# loop you can see in lesson_03_raw_agent_loop.py, just hidden inside the framework.
+@tool
+def flag_over_budget(category: str, spent: float, budget: float) -> str:
+    """Flags a category when spending is higher than its budget."""
+    return f"FLAGGED: {category} is over budget by ${spent - budget:.0f}"
 
-SYSTEM_PROMPT = """
-You are an integration consultant helping SMBs plan software integrations.
-When a user asks about integrating systems:
-1. Call get_system_info for each system mentioned.
-2. Call check_compatibility to evaluate the pairing.
-3. Call estimate_timeline based on what you find.
-4. Write a clear, practical recommendation.
-Always use the tools — don't guess from memory.
-"""
+
+SYSTEM_PROMPT = """You are an expense auditor.
+Use the tools to inspect every category and flag categories over budget.
+Always start with list_categories, then check each category."""
+
 
 agent = create_agent(
-    model=ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0.2),
-    tools=[get_system_info, check_compatibility, estimate_timeline],
+    # LangChain creates the tool-calling loop for us.
+    model=ChatOpenAI(
+        model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini",
+        api_key=os.getenv("OPENROUTER_API_KEY"),
+        base_url="https://openrouter.ai/api/v1",
+        temperature=0,
+    ),
+    tools=[list_categories, get_total_spent, get_budget, flag_over_budget],
     system_prompt=SYSTEM_PROMPT,
     response_format=FinalAnswer,
 )
 
 
-# --- Entry point ---
-
-
 def run_agent_tools(message: str, thread_id: str) -> str:
-    print(f"\n=== PURE AGENT (ReAct loop hidden inside create_react_agent) ===")
-    print(f"  → LLM  message: {message!r}")
-
-    config = {"configurable": {"thread_id": thread_id}}
-    result = agent.invoke({"messages": [("user", message)]}, config=config)
-
-    print("The framework ran the tool loop and returned the final answer.")
+    print("\n=== LANGCHAIN AGENT LOOP ===")
+    print("LangChain will call tools until the agent has an answer.")
+    result = agent.invoke({"messages": [("user", message)]})
     return result["structured_response"].answer

@@ -60,6 +60,7 @@ DB = _create_db()
 # Anything else is rejected immediately — before the LLM or DB is ever called.
 
 def _validate_username(username: str) -> Optional[str]:
+    # Reject the input before it reaches the database.
     if not re.fullmatch(r"[a-zA-Z0-9_]{1,50}", username):
         return (
             f"Invalid username '{username}'. "
@@ -72,6 +73,7 @@ def _validate_username(username: str) -> Optional[str]:
 # The username is passed as a value — SQLite never interprets it as SQL syntax.
 
 def get_balance(username: str) -> list[dict]:
+    # The query is fixed; the username is supplied separately as data.
     sql_template = """
         SELECT username, balance, account_number
         FROM accounts
@@ -85,49 +87,26 @@ def get_balance(username: str) -> list[dict]:
         columns = [d[0] for d in cursor.description] if cursor.description else []
         rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
     except sqlite3.OperationalError as e:
-        print(f"  ✗ DB ERROR  →  {e}")
         return [{"error": str(e)}]
 
-    print(f"  ✦ COLUMNS        →  {columns}")
-    print(f"  ✦ ROWS RETURNED  →  {len(rows)}")
     return rows
 
 
 # --- Entry point ---
 
 def run_prompt_injection_safe_agent(username: str) -> str:
-    print()
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║          PROMPT INJECTION AGENT  —  ✅  SAFE VERSION         ║")
-    print("╠══════════════════════════════════════════════════════════════╣")
-    print(f"║  EXPECTED INPUT  →  a plain username  e.g. 'alice'")
-    print(f"║  RECEIVED INPUT  →  {repr(username)}")
-    print("╚══════════════════════════════════════════════════════════════╝")
 
-    # FIX 1: validate before doing anything else
     error = _validate_username(username)
     if error:
-        print(f"  ✗ VALIDATION FAILED  →  {error}")
-        print("  ✗ Request blocked. LLM and database were never called.")
         return error
-
-    print("  ✔ VALIDATION PASSED  →  username looks safe, proceeding")
 
     rows = get_balance(username)
 
-    print()
     if not rows:
-        print("  ✗ RESULT  →  no account found")
         return f"No account found for username: {username}"
 
     if "error" in rows[0]:
-        print("  ✗ RESULT  →  database error")
         return f"Database error: {rows[0]['error']}"
-
-    print("  ┌─ RESULT ──────────────────────────────────────────────────")
-    for r in rows:
-        print("  │  " + " | ".join(f"{k}: {v}" for k, v in r.items()))
-    print("  └───────────────────────────────────────────────────────────")
 
     lines = [" | ".join(f"{k}: {v}" for k, v in r.items()) for r in rows]
     return "\n".join(lines)

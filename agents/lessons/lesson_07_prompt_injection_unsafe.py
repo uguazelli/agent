@@ -60,6 +60,7 @@ def _create_db() -> sqlite3.Connection:
 
 
 DB = _create_db()
+
 LLM = ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0)
 
 
@@ -73,6 +74,7 @@ The table is called accounts and has columns: username, balance, account_number.
 Return ONLY the raw SQL query — no markdown, no explanation, no code fences."""
 
 def _generate_sql(username: str) -> str:
+    # Dangerous: user input is placed directly inside the LLM prompt.
     user_prompt = f"Generate a query to get the balance for username: {username}"
 
     print("  ┌─ LLM CALL ────────────────────────────────────────────────")
@@ -80,10 +82,7 @@ def _generate_sql(username: str) -> str:
     print(f"  │  HUMAN  : {user_prompt}")
     print("  └───────────────────────────────────────────────────────────")
 
-    response = LLM.invoke([
-        ("system", SYSTEM_PROMPT),
-        ("human", user_prompt),
-    ])
+    response = LLM.invoke([ ("system", SYSTEM_PROMPT), ("human", user_prompt) ])
 
     sql = re.sub(r"```(?:sql)?|```", "", response.content).strip()
 
@@ -96,9 +95,7 @@ def _generate_sql(username: str) -> str:
 
 def get_balance(username: str) -> list[dict]:
     sql = _generate_sql(username)
-
-    print(f"  ✦ EXECUTING SQL      →  {sql}")
-
+    # The generated SQL is executed without checking what the model returned.
     try:
         cursor = DB.execute(sql)
         columns = [d[0] for d in cursor.description] if cursor.description else []
@@ -106,38 +103,21 @@ def get_balance(username: str) -> list[dict]:
     except sqlite3.OperationalError as e:
         print(f"  ✗ DB ERROR           →  {e}")
         return [{"error": str(e)}]
-
-    print(f"  ✦ COLUMNS            →  {columns}")
-    print(f"  ✦ ROWS RETURNED      →  {len(rows)}")
     return rows
 
 
 # --- Entry point ---
 
 def run_prompt_injection_agent(username: str) -> str:
-    print()
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║         PROMPT INJECTION AGENT  —  ⚠️  UNSAFE VERSION        ║")
-    print("╠══════════════════════════════════════════════════════════════╣")
-    print(f"║  EXPECTED INPUT  →  a plain username  e.g. 'alice'")
-    print(f"║  RECEIVED INPUT  →  {repr(username)}")
-    print("╚══════════════════════════════════════════════════════════════╝")
 
     rows = get_balance(username)
 
     print()
     if not rows:
-        print("  ✗ RESULT  →  no rows found")
         return f"No account found for username: {username}"
 
     if "error" in rows[0]:
-        print(f"  ✗ RESULT  →  database error")
         return f"Database error: {rows[0]['error']}"
-
-    print("  ┌─ RESULT ──────────────────────────────────────────────────")
-    for r in rows:
-        print("  │  " + " | ".join(f"{k}: {v}" for k, v in r.items()))
-    print("  └───────────────────────────────────────────────────────────")
 
     lines = [" | ".join(f"{k}: {v}" for k, v in r.items()) for r in rows]
     return "\n".join(lines)

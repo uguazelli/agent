@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from agents.lessons.lesson_06_human_in_the_loop import run_human_in_the_loop_agent
-from agents.lessons.lesson_03_raw_agent_loop import run_agent_loop
+from agents.lessons.lesson_03_manual_agent_loop import run_agent_loop
 from agents.lessons.lesson_07_prompt_injection_unsafe import run_prompt_injection_agent
 from agents.lessons.lesson_08_prompt_injection_safe import run_prompt_injection_safe_agent
 from agents.lessons.lesson_04_tool_calling_agent import run_agent_tools

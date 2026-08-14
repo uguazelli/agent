@@ -43,23 +43,25 @@ The lessons are numbered in the recommended teaching order:
 
 Only lessons 04 and 06 use a `thread_id` because they keep state between requests. The other lessons are stateless and do not need one.
 
+The Odoo, Shopify, HubSpot, and Stripe compatibility data used in the integration lessons is simplified teaching data, not production integration advice.
+
 **lesson_01_traditional_workflow.py** — `POST /traditional`
 Pure Python routing, no LLM and no graph framework. Uses fuzzy matching to identify systems.
 
 **lesson_02_llm_routing_workflow.py** — `POST /workflow`
 The graph is replaced by one small LLM decision: integration or clarification.
 
-**lesson_03_raw_agent_loop.py** — `POST /agent-loop`
-Raw agent loop built from scratch with no framework. Best file to read if you want to understand how agents work under the hood.
+**lesson_03_manual_agent_loop.py** — `POST /agent-loop`
+Manual agent loop: we write the loop ourselves, while LangChain handles tool and message formatting.
 
 **lesson_04_tool_calling_agent.py** — `POST /agent-tools`
-Pure ReAct loop via `create_react_agent`. The framework runs the while loop internally.
+The same budget agent as lesson 03, but LangChain runs the tool-calling loop internally.
 
 **lesson_05_web_search_agent.py** — `POST /agent-web-search`
 Single-tool agent that searches the web for up-to-date information.
 
 **lesson_06_human_in_the_loop.py** — `POST /human-in-the-loop`
-Agent pauses mid-run and asks the user a question. Send the same `thread_id` to resume.
+Project-planning agent pauses to collect missing requirements. Send the same `thread_id` to resume.
 
 **lesson_07_prompt_injection_unsafe.py** — `POST /prompt-injection-unsafe`
 ⚠️ Intentionally insecure. The username is pasted into the LLM prompt — the LLM can be hijacked to generate unintended SQL.
