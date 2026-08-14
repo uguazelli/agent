@@ -1,6 +1,9 @@
 # =============================================================================
 # PATTERN: Web Search Agent
 # =============================================================================
+# This teaches how an agent uses a real external tool. The LLM decides when
+# it needs current information, calls the search API, and uses the results.
+# =============================================================================
 # The simplest possible real-world agent: one tool, one job.
 # The LLM gets a question, decides to search the web, gets results, answers.
 #

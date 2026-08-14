@@ -1,5 +1,8 @@
 """Lesson 1: a workflow controlled entirely by normal Python.
 
+This is the baseline: learn what a predictable workflow looks like before
+adding an LLM. Python decides every step, so the result is easy to test.
+
 There is no LLM here. The program extracts systems and uses an if/else
 decision to choose the answer.
 """

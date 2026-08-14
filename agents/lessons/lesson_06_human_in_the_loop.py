@@ -1,5 +1,9 @@
 """Lesson 6: an agent that pauses while collecting project requirements.
 
+This teaches that an agent does not always need to finish in one request: it
+can pause for a human answer, save its state, and continue with the same
+conversation later.
+
 The agent asks a human for missing information, pauses, and resumes with the
 same thread_id. The project-planning data is intentionally simple.
 """

@@ -1,5 +1,8 @@
 """Lesson 4: the same budget agent, with LangChain running the loop.
 
+This teaches the practical framework version of an agent: the behavior is
+the same as Lesson 3, but the framework manages the repeated tool calls.
+
 Compare this file with lesson_03_manual_agent_loop.py. The tools and data are
 the same. The important difference is that LangChain now handles the loop.
 """

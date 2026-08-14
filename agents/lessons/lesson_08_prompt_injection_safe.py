@@ -1,6 +1,9 @@
 # =============================================================================
 # SECURITY FIX: Prompt Injection — Three Layers of Defense
 # =============================================================================
+# This lesson turns the unsafe example into a safer design: validate input,
+# keep the SQL structure fixed, and pass user data as a parameter.
+# =============================================================================
 # Same scenario as lesson_07_prompt_injection_unsafe.py: look up a bank account balance.
 # Two simple fixes applied, each blocking a different attack vector.
 #

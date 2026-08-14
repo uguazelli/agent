@@ -1,5 +1,8 @@
 """Lesson 2: the LLM chooses between two workflow paths.
 
+This teaches the first agent-like decision: the LLM interprets the request
+and selects a route, while Python still executes the workflow.
+
 The only new idea is that the LLM returns the route instead of Python
 choosing it with an if/else.
 """

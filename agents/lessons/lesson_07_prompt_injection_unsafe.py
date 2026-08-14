@@ -1,6 +1,9 @@
 # =============================================================================
 # SECURITY FLAW: Prompt Injection (intentionally insecure)
 # =============================================================================
+# This lesson demonstrates why user input must not be treated as trusted
+# instructions. The goal is to recognize the vulnerability before fixing it.
+# =============================================================================
 # Scenario: a banking tool that asks an LLM to generate a SQL query based on
 # the username, then executes whatever the LLM produced.
 #

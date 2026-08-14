@@ -1,6 +1,10 @@
 # =============================================================================
 # PATTERN: Manual Agent Loop (we write the loop; LangChain handles message format)
 # =============================================================================
+# This is the first complete agent pattern: the LLM can choose a tool, inspect
+# its result, choose another tool, and eventually write a final answer.
+# We write the loop ourselves so every part of that cycle is visible.
+# =============================================================================
 # This is the loop written by hand. LangChain still helps describe tools and
 # format messages, but it does not control the while loop.
 #
