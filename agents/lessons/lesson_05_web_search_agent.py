@@ -5,7 +5,7 @@
 # The LLM gets a question, decides to search the web, gets results, answers.
 #
 # New concept here: the tool hits an external API (Tavily) instead of a
-# local dict. Everything else is identical to agent_react.py.
+# local dict. Everything else is identical to the previous tool-calling lesson.
 #
 # Setup:
 #   uv add tavily-python
@@ -13,10 +13,12 @@
 # =============================================================================
 
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.agents import create_agent
 from pydantic import BaseModel
 from tavily import TavilyClient
+
+from langchain_openai import ChatOpenAI
+import os
 
 
 class FinalAnswer(BaseModel):
@@ -45,7 +47,7 @@ When asked a question, search the web for current information and give a clear, 
 Always base your answer on what you find — don't rely on your training data."""
 
 agent = create_agent(
-    model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
+    model=ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0.2),
     tools=[search_web],
     system_prompt=SYSTEM_PROMPT,
     response_format=FinalAnswer,

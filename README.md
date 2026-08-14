@@ -14,7 +14,8 @@ cp .env.example .env
 Add your keys to `.env`:
 
 ```
-GOOGLE_API_KEY=your_gemini_key_here
+OPENROUTER_API_KEY=your_openrouter_key_here
+OPENROUTER_MODEL=openai/gpt-4o-mini
 ```
 
 ---
@@ -23,7 +24,7 @@ GOOGLE_API_KEY=your_gemini_key_here
 
 **Locally:**
 ```bash
-uv run python -m uvicorn app.main:app
+uv run python -m uvicorn agents.main:app
 ```
 
 **With Docker Compose:**
@@ -36,37 +37,41 @@ API docs: http://127.0.0.1:8000/docs
 
 ---
 
-## Agents (`app/agents/`)
+## Lessons (`agents/lessons/`)
 
-**traditional.py** — `POST /traditional`
-Pure Python routing, no LLM decisions. Uses fuzzy matching to identify systems.
+The lessons are numbered in the recommended teaching order:
 
-**workflow_llm_routing.py** — `POST /workflow`
-LangGraph graph where the LLM supervisor decides which route to take at each step.
+Only lessons 04 and 06 use a `thread_id` because they keep state between requests. The other lessons are stateless and do not need one.
 
-**agent_tools.py** — `POST /agent-tools`
-Pure ReAct loop via `create_react_agent`. The framework runs the while loop internally.
+**lesson_01_traditional_workflow.py** — `POST /traditional`
+Pure Python routing, no LLM and no graph framework. Uses fuzzy matching to identify systems.
 
-**agent_web_search.py** — `POST /agent-web-search`
-Single-tool agent that searches the web for up-to-date information.
+**lesson_02_llm_routing_workflow.py** — `POST /workflow`
+The graph is replaced by one small LLM decision: integration or clarification.
 
-**agent_human_in_the_loop.py** — `POST /human-in-the-loop`
-Agent pauses mid-run and asks the user a question. Send the same `thread_id` to resume.
-
-**agent_loop.py** — `POST /agent-loop`
+**lesson_03_raw_agent_loop.py** — `POST /agent-loop`
 Raw agent loop built from scratch with no framework. Best file to read if you want to understand how agents work under the hood.
 
-**agent_prompt_injection.py** — `POST /prompt-injection-unsafe`
+**lesson_04_tool_calling_agent.py** — `POST /agent-tools`
+Pure ReAct loop via `create_react_agent`. The framework runs the while loop internally.
+
+**lesson_05_web_search_agent.py** — `POST /agent-web-search`
+Single-tool agent that searches the web for up-to-date information.
+
+**lesson_06_human_in_the_loop.py** — `POST /human-in-the-loop`
+Agent pauses mid-run and asks the user a question. Send the same `thread_id` to resume.
+
+**lesson_07_prompt_injection_unsafe.py** — `POST /prompt-injection-unsafe`
 ⚠️ Intentionally insecure. The username is pasted into the LLM prompt — the LLM can be hijacked to generate unintended SQL.
 
-**agent_prompt_injection_safe.py** — `POST /prompt-injection-safe`
-✅ Fixed version. Input validation + username never touches the LLM prompt + parameterized queries.
+**lesson_08_prompt_injection_safe.py** — `POST /prompt-injection-safe`
+✅ Fixed version. Input validation + a fixed SQL query + parameterized values.
 
 ---
 
 ## MCP Servers (`mcp/`)
 
-MCP (Model Context Protocol) lets AI clients (Claude Desktop, Cursor, Windsurf) discover and call tools exposed by a server. MCP servers are standalone processes — they don't appear in `/docs` and are not called via HTTP. That's why this folder lives outside `app/`.
+MCP (Model Context Protocol) lets AI clients (Claude Desktop, Cursor, Windsurf) discover and call tools exposed by a server. MCP servers are standalone processes — they don't appear in `/docs` and are not called via HTTP. That's why this folder lives outside `agents/`.
 
 **mcp_server.py** — one process, one connection, all tools available at once.
 

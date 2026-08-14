@@ -10,7 +10,7 @@
             "cwd": "${workspaceFolder}",
             "envFile": "${workspaceFolder}/.env",
             "args": [
-                "app.main:app",
+                "agents.main:app",
                 "--host",
                 "127.0.0.1",
                 "--port",

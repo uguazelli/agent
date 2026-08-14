@@ -1,21 +1,17 @@
 # =============================================================================
 # SECURITY FIX: Prompt Injection — Three Layers of Defense
 # =============================================================================
-# Same scenario as agent_prompt_injection.py: look up a bank account balance.
-# Three fixes applied, each blocking a different attack vector.
+# Same scenario as lesson_07_prompt_injection_unsafe.py: look up a bank account balance.
+# Two simple fixes applied, each blocking a different attack vector.
 #
 # FIX 1 — Input validation
 #   The username is checked before anything else. Only alphanumeric characters
 #   and underscores are allowed. Spaces, special chars, keywords — all rejected.
 #   This stops most payloads before they reach the LLM or the database.
 #
-# FIX 2 — User input never touches the LLM prompt
-#   The unsafe version embedded the username inside the LLM prompt, which
-#   allowed prompt injection ("ignore previous instructions...").
-#   Here, the LLM only generates a parameterized SQL template with a ? placeholder.
-#   The username is never shown to the LLM — prompt injection becomes impossible.
-#
-# FIX 3 — Parameterized query
+# FIX 2 — Parameterized query
+#   The unsafe version embedded the username inside generated SQL. Here the
+#   query is fixed and the username is passed separately as a value.
 #   The username is passed as a separate parameter to cursor.execute().
 #   SQLite treats it as a plain value, never as SQL syntax.
 #   Even if validation somehow failed, the database itself would not execute
@@ -28,8 +24,6 @@
 import re
 import sqlite3
 from typing import Optional
-
-from langchain_google_genai import ChatGoogleGenerativeAI
 
 
 # --- In-memory database (same data as the unsafe version) ---
@@ -59,7 +53,6 @@ def _create_db() -> sqlite3.Connection:
 
 
 DB = _create_db()
-LLM = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
 
 
 # --- FIX 1: Input validation ---
@@ -75,40 +68,17 @@ def _validate_username(username: str) -> Optional[str]:
     return None  # None means valid
 
 
-# --- FIX 2: LLM generates a template — user input stays out of the prompt ---
-# The LLM is asked to produce a query with a ? placeholder.
-# The username is never part of the prompt, so prompt injection is impossible.
-
-SYSTEM_PROMPT = """You are a SQL query generator for a banking system.
-Generate a SELECT query to look up a user's account balance using a ? placeholder
-for the username value. The table is accounts with columns: username, balance, account_number.
-Return ONLY the raw SQL query — no markdown, no explanation, no code fences.
-Example output: SELECT username, balance, account_number FROM accounts WHERE username = ?"""
-
-def _generate_sql_template() -> str:
-    print("  ┌─ LLM CALL ────────────────────────────────────────────────")
-    print(f"  │  SYSTEM : {SYSTEM_PROMPT.strip()}")
-    print( "  │  HUMAN  : (no user input — username is NOT passed to the LLM)")
-    print( "  └───────────────────────────────────────────────────────────")
-
-    response = LLM.invoke([
-        ("system", SYSTEM_PROMPT),
-        ("human", "Generate the query."),
-    ])
-
-    sql = re.sub(r"```(?:sql)?|```", "", response.content).strip()
-
-    print(f"  ✦ LLM GENERATED TEMPLATE  →  {sql}")
-    return sql
-
-
-# --- FIX 3: Parameterized execution ---
+# --- FIX 2: Parameterized execution ---
 # The username is passed as a value — SQLite never interprets it as SQL syntax.
 
 def get_balance(username: str) -> list[dict]:
-    sql_template = _generate_sql_template()
+    sql_template = """
+        SELECT username, balance, account_number
+        FROM accounts
+        WHERE username = ?
+    """
 
-    print(f"  ✦ EXECUTING WITH PARAM    →  {sql_template}  |  param: {repr(username)}")
+    print(f"  ✦ EXECUTING PARAMETERIZED QUERY  |  username: {repr(username)}")
 
     try:
         cursor = DB.execute(sql_template, (username,))   # ← safe: username is a value, not SQL

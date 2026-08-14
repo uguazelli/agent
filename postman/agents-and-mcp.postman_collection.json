@@ -1,0 +1,35 @@
+{
+  "info": {
+    "name": "Agents Learning Project",
+    "description": "Requests for the numbered agent lessons and the MCP SSE server. Start the API on port 8000 and the MCP server with: uv run python mcp/mcp_server.py --sse.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "api_url", "value": "http://localhost:8000" },
+    { "key": "mcp_url", "value": "http://localhost:8001" },
+    { "key": "thread_id", "value": "{{$guid}}" }
+  ],
+  "item": [
+    {
+      "name": "API - Agent Lessons",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{api_url}}/health" } },
+        { "name": "01 - Traditional Workflow", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"Integrate Shopify with Stripe\"\n}" }, "url": "{{api_url}}/traditional" } },
+        { "name": "02 - LLM Routing Workflow", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"I need to integrate Odoo with Shopify\"\n}" }, "url": "{{api_url}}/workflow" } },
+        { "name": "03 - Raw Agent Loop", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"Check all expense categories and flag anything over budget\"\n}" }, "url": "{{api_url}}/agent-loop" } },
+        { "name": "04 - Tool Calling Agent", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"Compare Odoo and Shopify for an integration project\",\n  \"thread_id\": \"{{thread_id}}\"\n}" }, "url": "{{api_url}}/agent-tools" } },
+        { "name": "05 - Web Search Agent", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"What are the latest FastAPI releases?\"\n}" }, "url": "{{api_url}}/agent-web-search" } },
+        { "name": "06 - Human in the Loop", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"I want an integration plan\",\n  \"thread_id\": \"{{thread_id}}\"\n}" }, "url": "{{api_url}}/human-in-the-loop" } },
+        { "name": "07 - Prompt Injection Unsafe", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"alice\"\n}" }, "url": "{{api_url}}/prompt-injection-unsafe" } },
+        { "name": "08 - Prompt Injection Safe", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"alice\"\n}" }, "url": "{{api_url}}/prompt-injection-safe" } }
+      ]
+    },
+    {
+      "name": "MCP Server (SSE)",
+      "description": "The MCP server uses SSE transport. Connect with GET, then use an MCP client for JSON-RPC tool calls. Postman can verify that the SSE endpoint is reachable.",
+      "item": [
+        { "name": "Connect to MCP SSE", "request": { "method": "GET", "url": "{{mcp_url}}/sse" } }
+      ]
+    }
+  ]
+}

@@ -22,7 +22,9 @@
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
+
+from langchain_openai import ChatOpenAI
+import os
 
 
 # --- Data (hardcoded — no database needed) ---
@@ -97,7 +99,7 @@ def execute_tool(tool_call: dict) -> str:
 # --- The agent loop ---
 
 def run_loop_agent(message: str) -> str:
-    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
+    llm = ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0)
     llm_with_tools = llm.bind_tools(TOOLS)
 
     messages = [
@@ -110,19 +112,11 @@ def run_loop_agent(message: str) -> str:
         HumanMessage(content=message),
     ]
 
-    print()
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║              RAW AGENT LOOP  —  no framework                ║")
-    print("╠══════════════════════════════════════════════════════════════╣")
-    print(f"║  USER: {message}")
-    print("╚══════════════════════════════════════════════════════════════╝")
-
     step = 0
 
     while True:
         step += 1
-        print(f"\n  ┌─ step {step} ───────────────────────────────────────────────────")
-        print(f"  │  → LLM  ({len(messages)} messages in context)")
+        print(f"\nStep {step}: calling the LLM")
 
         response = llm_with_tools.invoke(messages)
         messages.append(response)
@@ -132,14 +126,11 @@ def run_loop_agent(message: str) -> str:
             content = response.content
             if isinstance(content, list):
                 content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
-            print(f"  │  ← LLM  final answer (no tool calls — loop ends here)")
-            print(f"  └────────────────────────────────────────────────────────────")
-            print(f"\n  DONE in {step} LLM call(s)")
+            print("LLM returned text, so the loop ends.")
             return content
 
         # LLM wants to call tools — run them and loop again
-        print(f"  │  ← LLM  wants {len(response.tool_calls)} tool call(s) — looping")
-        print(f"  └────────────────────────────────────────────────────────────")
+        print(f"LLM requested {len(response.tool_calls)} tool call(s).")
         for tool_call in response.tool_calls:
             result = execute_tool(tool_call)
             # Append the result so the LLM sees it on the next iteration

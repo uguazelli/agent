@@ -18,11 +18,13 @@
 # =============================================================================
 
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
 from langchain.agents import create_agent
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel
+
+from langchain_openai import ChatOpenAI
+import os
 
 
 class FinalAnswer(BaseModel):
@@ -114,7 +116,7 @@ Always use the tools — don't guess from memory."""
 checkpointer = MemorySaver()
 
 agent = create_agent(
-    model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2),
+    model=ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0.2),
     tools=[get_system_info, check_compatibility, estimate_timeline, ask_user],
     system_prompt=SYSTEM_PROMPT,
     response_format=FinalAnswer,

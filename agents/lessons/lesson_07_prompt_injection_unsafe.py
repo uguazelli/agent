@@ -23,13 +23,14 @@
 # The LLM-generated SQL is executed directly — no validation, no parameterization.
 # Watch [LLM GENERATED TEMPLATE] to see what the model produced.
 #
-# The FIXED version is: agent_prompt_injection_safe.py
+# The fixed version is lesson_08_prompt_injection_safe.py.
 # =============================================================================
 
 import re
 import sqlite3
 
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
+import os
 
 
 # --- In-memory database ---
@@ -59,7 +60,7 @@ def _create_db() -> sqlite3.Connection:
 
 
 DB = _create_db()
-LLM = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
+LLM = ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0)
 
 
 # --- LLM SQL generator (VULNERABLE) ---
