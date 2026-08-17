@@ -125,6 +125,25 @@ Restart Claude Desktop after saving. A 🔌 icon will appear in the chat input c
 
 Then just ask: *"add 42 and 58"* or *"add buy milk to my todo list"*.
 
+### Connect to Codex
+
+From the project directory, register the local MCP server with Codex:
+
+```bash
+codex mcp add agent-learning -- \
+  uv run --project "$PWD" python mcp/mcp_server.py
+```
+
+Check that Codex saved the server configuration:
+
+```bash
+codex mcp list
+```
+
+Start a new Codex session in this project and ask it to use the
+`agent-learning` tools, for example: *"add 42 and 58"* or *"add buy milk to
+my todo list"*.
+
 ### Connect to Cursor / Windsurf / other MCP clients
 
 Most clients follow the same pattern — point them at the command and args above and check your client's MCP settings panel.
