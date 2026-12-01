@@ -26,7 +26,7 @@
 # The LLM-generated SQL is executed directly — no validation, no parameterization.
 # Watch [LLM GENERATED TEMPLATE] to see what the model produced.
 #
-# The fixed version is lesson_08_prompt_injection_safe.py.
+# The input validation example is lesson_08_prompt_injection_safe.py.
 # =============================================================================
 
 import re

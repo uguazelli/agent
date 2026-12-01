@@ -67,7 +67,10 @@ Project-planning agent pauses to collect missing requirements. Send the same `th
 ⚠️ Intentionally insecure. The username is pasted into the LLM prompt — the LLM can be hijacked to generate unintended SQL.
 
 **lesson_08_prompt_injection_safe.py** — `POST /prompt-injection-safe`
-✅ Fixed version. Input validation + a fixed SQL query + parameterized values.
+Validates the username before asking the LLM to generate SQL. The generated query can still be unsafe.
+
+**lesson_09_prompt_injection_safe_traditional.py** — `POST /prompt-injection-safe-traditional`
+Validates the username and uses a fixed, parameterized SQLite query.
 
 ---
 

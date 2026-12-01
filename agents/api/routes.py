@@ -5,6 +5,7 @@ from agents.lessons.lesson_06_human_in_the_loop import run_human_in_the_loop_age
 from agents.lessons.lesson_03_manual_agent_loop import run_agent_loop
 from agents.lessons.lesson_07_prompt_injection_unsafe import run_prompt_injection_agent
 from agents.lessons.lesson_08_prompt_injection_safe import run_prompt_injection_safe_agent
+from agents.lessons.lesson_09_prompt_injection_safe_traditional import run_traditional_balance_lookup
 from agents.lessons.lesson_04_tool_calling_agent import run_agent_tools
 from agents.lessons.lesson_05_web_search_agent import run_web_search_agent
 from agents.lessons.lesson_01_traditional_workflow import run_traditional_agent
@@ -76,13 +77,18 @@ def prompt_injection_unsafe(request: SqlInjectionRequest) -> StatelessResponse:
     return StatelessResponse(answer=answer)
 
 
-# ✅  SAFE version of the same scenario — three fixes applied:
-#   1. Input validation (rejects anything that isn't a plain username)
-#   2. Username never touches the LLM prompt (blocks prompt injection)
-#   3. Parameterized query (SQLite treats the value as data, never as SQL)
+# Validate the username before asking the LLM to generate a query.
+# The generated SQL still needs to be treated with care.
 @router.post("/prompt-injection-safe", response_model=StatelessResponse)
 def prompt_injection_safe(request: SqlInjectionRequest) -> StatelessResponse:
     answer = run_prompt_injection_safe_agent(request.username)
+    return StatelessResponse(answer=answer)
+
+
+# Validate the username and use a parameterized SQL query.
+@router.post("/prompt-injection-safe-traditional", response_model=StatelessResponse)
+def prompt_injection_safe_traditional(request: SqlInjectionRequest) -> StatelessResponse:
+    answer = run_traditional_balance_lookup(request.username)
     return StatelessResponse(answer=answer)
 
 

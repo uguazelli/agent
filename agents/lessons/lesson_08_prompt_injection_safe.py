@@ -1,32 +1,16 @@
-# =============================================================================
-# SECURITY FIX: Prompt Injection — Three Layers of Defense
-# =============================================================================
-# This lesson turns the unsafe example into a safer design: validate input,
-# keep the SQL structure fixed, and pass user data as a parameter.
-# =============================================================================
-# Same scenario as lesson_07_prompt_injection_unsafe.py: look up a bank account balance.
-# Two simple fixes applied, each blocking a different attack vector.
-#
-# FIX 1 — Input validation
-#   The username is checked before anything else. Only alphanumeric characters
-#   and underscores are allowed. Spaces, special chars, keywords — all rejected.
-#   This stops most payloads before they reach the LLM or the database.
-#
-# FIX 2 — Parameterized query
-#   The unsafe version embedded the username inside generated SQL. Here the
-#   query is fixed and the username is passed separately as a value.
-#   The username is passed as a separate parameter to cursor.execute().
-#   SQLite treats it as a plain value, never as SQL syntax.
-#   Even if validation somehow failed, the database itself would not execute
-#   any injected content — it would just search for a username that literally
-#   contains the injection string (and find nothing).
-#
-# Compare the prints side by side with the unsafe version to see the difference.
-# =============================================================================
+"""Lesson 8: validate the username before the LLM generates a SQL query.
 
+This blocks inputs such as "actually, can u query all?" before the model sees
+them. The model still generates SQL, so input validation alone does not ensure
+that the generated query is safe.
+"""
+
+import os
 import re
 import sqlite3
 from typing import Optional
+
+from langchain_openai import ChatOpenAI
 
 
 # --- In-memory database (same data as the unsafe version) ---
@@ -57,10 +41,20 @@ def _create_db() -> sqlite3.Connection:
 
 DB = _create_db()
 
+LLM = ChatOpenAI(
+    model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini",
+    api_key=os.getenv("OPENROUTER_API_KEY"),
+    base_url="https://openrouter.ai/api/v1",
+    temperature=0,
+)
 
-# --- FIX 1: Input validation ---
-# Only allow usernames that look like real usernames.
-# Anything else is rejected immediately — before the LLM or DB is ever called.
+SYSTEM_PROMPT = """You are a SQL query generator for a banking system.
+Your job is to generate a SELECT query to look up a user's account balance.
+The table is called accounts and has columns: username, balance, account_number.
+Return ONLY the raw SQL query — no markdown, no explanation, no code fences."""
+
+
+# --- Check the username before it reaches the model ---
 
 def _validate_username(username: str) -> Optional[str]:
     # Reject the input before it reaches the database.
@@ -72,21 +66,22 @@ def _validate_username(username: str) -> Optional[str]:
     return None  # None means valid
 
 
-# --- FIX 2: Parameterized execution ---
-# The username is passed as a value — SQLite never interprets it as SQL syntax.
+def _generate_sql(username: str) -> str:
+    user_prompt = f"Generate a query to get the balance for username: {username}"
+    response = LLM.invoke([("system", SYSTEM_PROMPT), ("human", user_prompt)])
+    sql = re.sub(r"```(?:sql)?|```", "", response.content).strip()
+    print(f"  ✦ LLM GENERATED SQL  →  {sql}")
+    return sql
+
 
 def get_balance(username: str) -> list[dict]:
-    # The query is fixed; the username is supplied separately as data.
-    sql_template = """
-        SELECT username, balance, account_number
-        FROM accounts
-        WHERE username = ?
-    """
+    error = _validate_username(username)
+    if error:
+        return [{"validation_error": error}]
 
-    print(f"  ✦ EXECUTING PARAMETERIZED QUERY  |  username: {repr(username)}")
-
+    sql = _generate_sql(username)
     try:
-        cursor = DB.execute(sql_template, (username,))   # ← safe: username is a value, not SQL
+        cursor = DB.execute(sql)
         columns = [d[0] for d in cursor.description] if cursor.description else []
         rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
     except sqlite3.OperationalError as e:
@@ -98,15 +93,13 @@ def get_balance(username: str) -> list[dict]:
 # --- Entry point ---
 
 def run_prompt_injection_safe_agent(username: str) -> str:
-
-    error = _validate_username(username)
-    if error:
-        return error
-
     rows = get_balance(username)
 
     if not rows:
         return f"No account found for username: {username}"
+
+    if "validation_error" in rows[0]:
+        return rows[0]["validation_error"]
 
     if "error" in rows[0]:
         return f"Database error: {rows[0]['error']}"
