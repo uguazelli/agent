@@ -1,41 +1,13 @@
-# =============================================================================
-# PATTERN: Manual Agent Loop (we write the loop; LangChain handles message format)
-# =============================================================================
-# This is the first complete agent pattern: the LLM can choose a tool, inspect
-# its result, choose another tool, and eventually write a final answer.
-# We write the loop ourselves so every part of that cycle is visible.
-# =============================================================================
-# This is the loop written by hand. LangChain still helps describe tools and
-# format messages, but it does not control the while loop.
-#
-#   1. Define tools as plain Python functions
-#   2. Give the LLM those tools
-#   3. Loop:
-#        - call the LLM
-#        - inspect the response:
-#            * tool_calls is NOT empty → run the requested tools, send their
-#              results back, and continue to the next loop iteration
-#            * tool_calls IS empty → the LLM has produced its final answer;
-#              return that text and leave the loop
-#
-# Important: the loop does not stop because Python guessed that the work is
-# complete. It stops only when the LLM responds without requesting a tool.
-# That response is the final answer we return to the user.
-#
-# The LLM decides:
-#   - which tools to call
-#   - in what order
-#   - how many times
-#   - when it has enough information to stop
-#
-# You never tell it the steps. Watch the prints to see it reason.
-# =============================================================================
+"""Lesson 3: an agent loop written step by step.
 
+The model can request tools. Python runs them and sends the results back until
+the model answers or the loop reaches its limit. LangChain formats the messages.
+"""
+
+import os
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-
 from langchain_openai import ChatOpenAI
-import os
 
 
 # --- Data (hardcoded — no database needed) ---
@@ -95,23 +67,29 @@ def flag_over_budget(category: str, spent: float, budget: float) -> str:
 # Maps tool names to functions and runs them with the arguments the LLM chose.
 
 TOOLS = [list_categories, get_total_spent, get_budget, flag_over_budget]
-TOOL_MAP = {t.name: t for t in TOOLS}
+TOOL_MAP = {available_tool.name: available_tool for available_tool in TOOLS}
+
 
 def execute_tool(tool_call: dict) -> str:
     # The model gives us a tool name and arguments; Python runs that function.
-    name = tool_call["name"]
-    args = tool_call["args"]
-    fn   = TOOL_MAP[name]
-    print(f"    → running {name}({args})")
-    result = fn.invoke(args)
+    tool_name = tool_call["name"]
+    tool_arguments = tool_call["args"]
+    tool_function = TOOL_MAP[tool_name]
+    print(f"    → running {tool_name}({tool_arguments})")
+    result = tool_function.invoke(tool_arguments)
     print(f"    ← result: {result}")
     return str(result)
 
 
 # --- The agent loop ---
 
-def run_loop_agent(message: str) -> str:
-    llm = ChatOpenAI(model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini", api_key=os.getenv("OPENROUTER_API_KEY"), base_url="https://openrouter.ai/api/v1", temperature=0)
+def run_agent_loop(message: str) -> str:
+    llm = ChatOpenAI(
+        model=os.getenv("OPENROUTER_MODEL") or "openai/gpt-4o-mini",
+        api_key=os.getenv("OPENROUTER_API_KEY"),
+        base_url="https://openrouter.ai/api/v1",
+        temperature=0,
+    )
     llm_with_tools = llm.bind_tools(TOOLS)
 
     messages = [
@@ -124,7 +102,7 @@ def run_loop_agent(message: str) -> str:
         HumanMessage(content=message),
     ]
 
-    # t stops after 10 turns if something goes wrong.
+    # Stop after 10 model calls if the agent has not finished.
     for step in range(1, 11):
         print(f"\nStep {step}: calling the LLM")
 
@@ -152,14 +130,12 @@ def run_loop_agent(message: str) -> str:
 
         print(f"Tool calls found ({len(response.tool_calls)}) → the loop continues after they run.")
         for tool_call in response.tool_calls:
-            result = execute_tool(tool_call)
-            # Append the result so the LLM sees it on the next iteration
-            messages.append(ToolMessage(content=result, tool_call_id=tool_call["id"]))
+            tool_result = execute_tool(tool_call)
+            # Send the tool result back to the model on the next iteration.
+            messages.append(ToolMessage(content=tool_result, tool_call_id=tool_call["id"]))
 
     return "The agent reached the maximum number of steps without finishing."
 
 
-# --- Entry point ---
-
-def run_agent_loop(message: str) -> str:
-    return run_loop_agent(message)
+# Keep the earlier function name available to existing callers.
+run_loop_agent = run_agent_loop

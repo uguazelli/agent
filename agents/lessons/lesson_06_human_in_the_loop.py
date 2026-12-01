@@ -1,15 +1,15 @@
 """Lesson 6: an agent that pauses while collecting project requirements.
 
-This teaches that an agent does not always need to finish in one request: it
-can pause for a human answer, save its state, and continue with the same
-conversation later.
+The agent can pause for a human answer and resume using the same thread_id.
 
-The agent asks a human for missing information, pauses, and resumes with the
-same thread_id. The project-planning data is intentionally simple.
+MemorySaver stores the conversation and paused state in the application's
+memory. The state is lost when the application stops or restarts.
+
+Other checkpointers can save state in a SQLite file or a database such as
+PostgreSQL or MongoDB, so it can survive application restarts.
 """
 
 import os
-
 from langchain.agents import create_agent
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
@@ -26,17 +26,16 @@ class FinalAnswer(BaseModel):
 def suggest_project_timeline(project_type: str) -> str:
     """Suggest a simple timeline for a project type."""
     timelines = {
-        "mobile app": "8–12 weeks for a first version.",
-        "web app": "6–10 weeks for a first version.",
-        "internal tool": "3–6 weeks for a first version.",
+        "mobile app": "8-12 weeks for a first version.",
+        "web app": "6-10 weeks for a first version.",
+        "internal tool": "3-6 weeks for a first version.",
     }
-    return timelines.get(project_type.lower().strip(), "4–12 weeks, depending on scope.")
+    return timelines.get(project_type.lower().strip(), "4-12 weeks, depending on scope.")
 
 
 @tool
 def ask_user(question: str) -> str:
     """Pause and ask the human for information needed to continue."""
-    # interrupt pauses this run; the same thread_id resumes it later.
     return interrupt(question)
 
 

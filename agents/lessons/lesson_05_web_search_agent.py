@@ -15,13 +15,12 @@
 #   export TAVILY_API_KEY=your_key   (free tier at tavily.com)
 # =============================================================================
 
+import os
+from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain.agents import create_agent
 from pydantic import BaseModel
 from tavily import TavilyClient
-
-from langchain_openai import ChatOpenAI
-import os
 
 
 class FinalAnswer(BaseModel):
@@ -60,8 +59,6 @@ agent = create_agent(
 
 
 # --- Entry point ---
-
-
 def run_web_search_agent(message: str) -> str:
     result = agent.invoke({"messages": [("user", message)]})
     return result["structured_response"].answer

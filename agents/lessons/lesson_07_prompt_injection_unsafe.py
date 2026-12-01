@@ -31,7 +31,6 @@
 
 import re
 import sqlite3
-
 from langchain_openai import ChatOpenAI
 import os
 
@@ -79,11 +78,6 @@ Return ONLY the raw SQL query — no markdown, no explanation, no code fences.""
 def _generate_sql(username: str) -> str:
     # Dangerous: user input is placed directly inside the LLM prompt.
     user_prompt = f"Generate a query to get the balance for username: {username}"
-
-    print("  ┌─ LLM CALL ────────────────────────────────────────────────")
-    print(f"  │  SYSTEM : {SYSTEM_PROMPT.strip()}")
-    print(f"  │  HUMAN  : {user_prompt}")
-    print("  └───────────────────────────────────────────────────────────")
 
     response = LLM.invoke([ ("system", SYSTEM_PROMPT), ("human", user_prompt) ])
 

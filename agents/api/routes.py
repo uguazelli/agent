@@ -1,8 +1,6 @@
 import uuid
-
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-
 from agents.lessons.lesson_06_human_in_the_loop import run_human_in_the_loop_agent
 from agents.lessons.lesson_03_manual_agent_loop import run_agent_loop
 from agents.lessons.lesson_07_prompt_injection_unsafe import run_prompt_injection_agent
@@ -16,18 +14,14 @@ from agents.lessons.lesson_02_llm_routing_workflow import run_workflow
 class StatelessRequest(BaseModel):
     message: str
 
-
 class StatefulRequest(StatelessRequest):
     thread_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-
 
 class SqlInjectionRequest(BaseModel):
     username: str
 
-
 class StatelessResponse(BaseModel):
     answer: str
-
 
 class StatefulResponse(StatelessResponse):
     thread_id: str

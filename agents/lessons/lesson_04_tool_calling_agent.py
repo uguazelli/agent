@@ -8,7 +8,6 @@ the same. The important difference is that LangChain now handles the loop.
 """
 
 import os
-
 from langchain.agents import create_agent
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
